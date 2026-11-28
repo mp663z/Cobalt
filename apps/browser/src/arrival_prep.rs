@@ -3,7 +3,7 @@
 //! the `DisplayList`, the RGBA raster, FIXED diagnostics and a session
 //! SNAPSHOT - via the real style run, the real engine paint path and the
 //! accepted 115 native font session. The code is compiled in the app's normal
-//! graph (fl78) but production installs NullPreparation and enables nothing;
+//! graph (fl78) but production installs `NullPreparation` and enables nothing;
 //! the frame is never displayed. Compilation is not runtime integration.
 //!
 //! Honest seam: this producer is generic pairing plumbing. It cannot
@@ -166,7 +166,7 @@ pub(crate) fn prepare_real_frame_consumed(
     consumed: Option<(usize, usize)>,
     drops: &Rc<RefCell<Vec<u64>>>,
 ) -> PrepOutcome {
-    let source = admission.source().map(|s| s.as_slice());
+    let source = admission.source().map(super::css_stage::ArrivalSource::as_slice);
     let binding = match (source, consumed) {
         (Some(s), Some(c)) if !s.is_empty() && (s.as_ptr() as usize, s.len()) == c => {
             Binding::SameBufferAsDocumentParse
@@ -251,8 +251,8 @@ pub(crate) fn prepare_real_frame_consumed(
 }
 
 /// The real preparation as a `Preparation`: reads ONLY the arrival source the Admission carries (made at
-/// creation from the actual parse). No source means the same refusal NullPreparation gives. Compiled in the normal
-/// graph; production never installs it (CssStage::production uses NullPreparation) and nothing enables the stage.
+/// creation from the actual parse). No source means the same refusal `NullPreparation` gives. Compiled in the normal
+/// graph; production never installs it (`CssStage::production` uses `NullPreparation`) and nothing enables the stage.
 pub(crate) struct RealPreparation {
     pub(crate) drops: Rc<RefCell<Vec<u64>>>,
 }

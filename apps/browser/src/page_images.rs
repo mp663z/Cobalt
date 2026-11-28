@@ -58,15 +58,14 @@ pub(super) fn prepare(
         let result = (|| {
             let source = node.source?;
             let facts = node.image.as_ref()?;
-            let bytes: std::borrow::Cow<'_, [u8]> = match facts.src_data_uri.as_deref() {
-                Some(uri) => decode_uri(uri, bytes_left)?.into(),
-                None => {
-                    let body = external.get(facts.src_external.as_deref()?)?;
-                    if body.len() > bytes_left {
-                        return None;
-                    }
-                    body.as_slice().into()
+            let bytes: std::borrow::Cow<'_, [u8]> = if let Some(uri) = facts.src_data_uri.as_deref() {
+                decode_uri(uri, bytes_left)?.into()
+            } else {
+                let body = external.get(facts.src_external.as_deref()?)?;
+                if body.len() > bytes_left {
+                    return None;
                 }
+                body.as_slice().into()
             };
             bytes_left = bytes_left.checked_sub(bytes.len())?;
             let (w, h) = kobo_image::size(&bytes).ok()?;

@@ -7,7 +7,7 @@
 //! does not paint. The browser owns URL/media freshness and preserves the first readable frame.
 //!
 //! The caller supplies a named bounded profile; legacy entry uses `SupplyBudget::CANONICAL`.
-//! App PageMode uses 16 links, 512 KiB per sheet and 4 MiB total; the fetch is https-only with at most five redirects and no truncation (a body past
+//! App `PageMode` uses 16 links, 512 KiB per sheet and 4 MiB total; the fetch is https-only with at most five redirects and no truncation (a body past
 //! `max_bytes` is a `TooLarge` failure) because that is the net layer's contract; no credential is sent. A page
 //! that the parse is certain to refuse (too many links, unknown media, an unfetchable link, an incomplete census)
 //! is settled `Failed` BEFORE any network traffic.
@@ -16,7 +16,7 @@
 //! settled `Unfetchable` here because the net layer is https-only (fail closed, no upgrade, no net-policy change);
 //! (2) a body that is not UTF-8 is fetched and then refused by the parse, so supply can be `Ready` for a page the
 //! parse still refuses: `Ready` means "bytes delivered in order", not "parse admitted"; (3) the media width the
-//! census evaluates must equal the eventual paint width, supplied by PageMode::sheet_census; (4)
+//! census evaluates must equal the eventual paint width, supplied by `PageMode::sheet_census`; (4)
 //! redirect limits come from the net layer and are source-verified, not tested at this seam.
 
 use std::collections::{BTreeMap,VecDeque};

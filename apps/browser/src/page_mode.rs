@@ -319,7 +319,7 @@ fn sample_rgb(source: &[u8], sw: u32, sh: u32, x: u32, y: u32, dw: u32, dh: u32)
     for (c, out) in result.iter_mut().enumerate() {
         let top = pixel(x0, y0, c) * (512 - fx) + pixel(x1, y0, c) * fx;
         let bottom = pixel(x0, y1, c) * (512 - fx) + pixel(x1, y1, c) * fx;
-        *out = ((top * (512 - fy) + bottom * fy + 131072) / 262144) as u8;
+        *out = ((top * (512 - fy) + bottom * fy + 131_072) / 262_144) as u8;
     }
     result
 }
