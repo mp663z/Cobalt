@@ -603,3 +603,24 @@ fn automatic_page_sheet_failure_keeps_native_picture_fallback() {
     assert!(runner.app().loaded.as_ref().unwrap().painted.is_none());
     assert!(runner.app().pictures.state(0).is_some(), "failed CSS must leave native image work available");
 }
+
+#[test]
+#[ignore]
+fn audit_local_realpage_painter_census() {
+    let file = std::env::var("KOBO_AUDIT_PAGE").unwrap();
+    let bytes = std::fs::read(file).unwrap();
+    let face = crate::page_view::PageFontAdapter::bundled().unwrap();
+    let mono = crate::page_view::PageFontAdapter::monospace().unwrap();
+    let sheets: Vec<Vec<u8>> = std::env::var("KOBO_AUDIT_SHEETS").ok().map(|dir| {
+        (0..2).map(|i| std::fs::read(format!("{dir}/sheet-{i}.css")).unwrap()).collect()
+    }).unwrap_or_default();
+    let ((normal, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(&bytes);
+    let filtered: Vec<_> = sheets.iter().map(|s| kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&normal, s).0).collect();
+    let tree = kobo_web_document::parse_basic_style_tree(&normal, &filtered, &kobo_web_document::Limits::DEFAULT, kobo_web_document::MediaContext::new(430).map(kobo_web_document::MediaContext::with_light_scheme), crate::page_mode::SHEET_BUDGET, None);
+    eprintln!("style diagnostics {:?}", tree.diagnostics);
+    let view = crate::page_view::PageView::paint_with_resources(&bytes, &sheets, &External::new(), 430, 500, 2, &face, &face, &mono);
+    match view {
+        Ok(view) => eprintln!("audit stats {:?} fallback={}", view.stats(), view.falls_back_to_reader()),
+        Err(error) => eprintln!("audit error {error:?}"),
+    }
+}

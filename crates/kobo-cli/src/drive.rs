@@ -658,7 +658,12 @@ impl Driver {
     fn touch(&self, x: i32, y: i32) -> Result<(), String> {
         let before = self.paints()?;
         self.post("/touch", &format!("x={x}&y={y}"))?;
-        let deadline = Instant::now() + APPEAR_TIMEOUT;
+        // Long page parsing can exceed the ordinary interactive callback
+        // deadline. Keep the default, with an explicit bounded drive override.
+        let callback_timeout = std::env::var("KOBO_DRIVE_CALLBACK_TIMEOUT_SECS")
+            .ok().and_then(|value| value.parse::<u64>().ok())
+            .map_or(APPEAR_TIMEOUT, |seconds| Duration::from_secs(seconds.clamp(10, 180)));
+        let deadline = Instant::now() + callback_timeout;
         loop {
             let bytes = match self.get("/activity") {
                 Ok(bytes) => bytes,
@@ -680,7 +685,7 @@ impl Driver {
                 return Ok(());
             }
             if Instant::now() >= deadline {
-                return Err("the app did not finish handling the tap within 10 seconds".into());
+                return Err(format!("the app did not finish handling the tap within {} seconds", callback_timeout.as_secs()));
             }
             std::thread::sleep(Duration::from_millis(25));
         }

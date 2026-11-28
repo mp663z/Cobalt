@@ -351,7 +351,7 @@ impl StyleTree {
         let mut tree = Self::default();
         tree.ext = ext_selectors;
         let mut fam = crate::font_family::FamilyTable::new();
-        let (rules, deferred_table, incomplete, claimed, pseudo_skips) = matched_rules(
+        let (mut rules, deferred_table, incomplete, claimed, pseudo_skips) = matched_rules(
             nodes,
             sheets,
             &mut tree.diagnostics,
@@ -363,6 +363,20 @@ impl StyleTree {
             &mut fam,
             snapshot,
         );
+        // Page-view-only sound negative filter. A mandatory compound key
+        // absent from the entire retained DOM cannot match any ancestor,
+        // sibling or subject. Avoid expensive :has scans in such dead rules.
+        // Memory is bounded by active rule keys, not document key cardinality.
+        // Exact-painter entries retain their existing work/refusal accounting.
+        if page_tables {
+            let mut absent: std::collections::HashSet<css::PrefilterKey> = rules.iter()
+                .flat_map(|rule| rule.selector.required_compound_keys()).collect();
+            for handle in 0..nodes.len() {
+                for key in ext_element_keys(nodes, handle) { absent.remove(&key); }
+                if absent.is_empty() { break; }
+            }
+            rules.retain(|rule| !rule.selector.required_compound_keys().iter().any(|key| absent.contains(key)));
+        }
         tree.generated_pseudo_skips = pseudo_skips;
         tree.host_sheets_claimed = (!incomplete).then_some(claimed);
         tree.diagnostics.expanded_declarations = rules.len();

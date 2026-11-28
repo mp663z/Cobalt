@@ -1720,6 +1720,17 @@ pub(crate) enum PrefilterKey {
     Universal,
 }
 impl Selector {
+    /// A mandatory positive key from each top-level compound. Wrapper
+    /// arguments are deliberately excluded: :not/:is/:has keys need not exist.
+    pub(crate) fn required_compound_keys(&self) -> Vec<PrefilterKey> {
+        self.steps.iter().filter_map(|(simple, _)| {
+            if let Some(id) = &simple.id { return Some(PrefilterKey::Id(id.clone())); }
+            if let Some(class) = simple.classes.first() { return Some(PrefilterKey::Class(class.clone())); }
+            if let Some(attr) = simple.attrs.first() { return Some(PrefilterKey::AttrName(attr.name.to_ascii_lowercase())); }
+            simple.tag.as_ref().map(|tag| PrefilterKey::Tag(tag.to_ascii_lowercase()))
+        }).collect()
+    }
+
     /// Extraction order id > class > attr > tag > universal over the rightmost
     /// compound (conjunctive: any one conjunct is a sound filter). Only used
     /// for ext-entry parses, where every sheet selector is ext grammar, so the
