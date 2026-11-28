@@ -1,0 +1,10 @@
+Own clippy: browser bin45 warnings, down10, no allows added. Browser full301 inventory:293pass8ignored0fail. No behavior change.
+warning: `kobo-ui` (lib) generated 7 warnings (run `cargo clippy --fix --lib -p kobo-ui` to apply 4 suggestions)
+warning: `kobo-protocol` (lib) generated 12 warnings (run `cargo clippy --fix --lib -p kobo-protocol` to apply 1 suggestion)
+warning: `kobo-text` (lib) generated 1 warning (run `cargo clippy --fix --lib -p kobo-text` to apply 1 suggestion)
+warning: `kobo-web-document` (lib) generated 315 warnings (run `cargo clippy --fix --lib -p kobo-web-document` to apply 148 suggestions)
+warning: `kobo-browser-core` (lib) generated 1 warning
+warning: `kobo-web-layout` (lib) generated 1 warning
+warning: `kobo-browser` (bin "kobo-browser") generated 45 warnings (run `cargo clippy --fix --bin "kobo-browser"` to apply 6 suggestions)
+warning: `kobo-browser` (example "page_text_preview") generated 3 warnings
+warning: `kobo-browser` (bin "kobo-browser" test) generated 139 warnings (44 duplicates) (run `cargo clippy --fix --bin "kobo-browser" --tests` to apply 16 suggestions)
