@@ -976,3 +976,61 @@ fn story_table_nested_in_a_layout_table_keeps_rank_vote_and_title_on_one_row() {
     // The story rows stay inside the outer table's 85% width.
     assert!(ranks[0].x + (ranks[0].width as i32) < 600);
 }
+
+fn normalized_fills_and_glyphs(html: &[u8], width: u32) -> (Vec<kobo_web_document::display_list::Rect>, Vec<i32>) {
+    let ((bytes, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(html);
+    let style = kobo_web_document::parse_basic_style_tree(
+        &bytes,
+        &[],
+        &Limits::DEFAULT,
+        None,
+        SupplyBudget::CANONICAL,
+        None,
+    );
+    let (commands, _, _) = paint_basic_page(&BoxTree::from_style(&style), width, 500, &Face).unwrap();
+    let fills = commands
+        .iter()
+        .filter_map(|c| match c {
+            Command::Fill { rect, color: Rgb(0x12, 0x34, 0x56), .. } => Some(*rect),
+            _ => None,
+        })
+        .collect();
+    let glyphs = commands
+        .iter()
+        .filter_map(|c| match c {
+            Command::GlyphRun { layout, .. } => Some(layout.x),
+            _ => None,
+        })
+        .collect();
+    (fills, glyphs)
+}
+
+#[test]
+fn legacy_table_width_attribute_sets_the_table_width() {
+    let css = "<style>body{margin:0}table{background:#123456}</style>";
+    let (wide, _) = normalized_fills_and_glyphs(format!("{css}<table width=\"50%\"><tr><td>x</td></tr></table>").as_bytes(), 400);
+    let (px, _) = normalized_fills_and_glyphs(format!("{css}<table width=\"120\"><tr><td>x</td></tr></table>").as_bytes(), 400);
+    let (plain, _) = normalized_fills_and_glyphs(format!("{css}<table><tr><td>x</td></tr></table>").as_bytes(), 400);
+    let (full, _) = normalized_fills_and_glyphs(format!("{css}<table width=\"100%\"><tr><td>x</td></tr></table>").as_bytes(), 400);
+    assert!(full[0].width > 100 && wide[0].width * 2 == full[0].width, "{wide:?} {full:?}");
+    assert_eq!(px[0].width, 120);
+    assert!(plain[0].width < 40, "{plain:?}");
+}
+
+#[test]
+fn legacy_cell_align_attribute_aligns_text_and_stylesheet_text_align_applies() {
+    let css = "<style>body{margin:0}table{width:200px}td.r{text-align:right}</style>";
+    let (_, left) = normalized_fills_and_glyphs(format!("{css}<table><tr><td>ab</td></tr></table>").as_bytes(), 400);
+    let (_, attr) = normalized_fills_and_glyphs(format!("{css}<table><tr><td align=\"right\">ab</td></tr></table>").as_bytes(), 400);
+    let (_, sheet) = normalized_fills_and_glyphs(format!("{css}<table><tr><td class=r>ab</td></tr></table>").as_bytes(), 400);
+    assert!(attr[0] > left[0] + 100, "{left:?} {attr:?}");
+    assert_eq!(attr[0], sheet[0]);
+}
+
+#[test]
+fn block_cell_background_spans_the_whole_row() {
+    let html = b"<style>body{margin:0}.b{background:#123456}</style><table><tr><td class=b><div style=\"padding:1px\">one</div></td><td><div>a</div><div>b</div><div>c</div></td></tr></table>";
+    let (fills, _) = normalized_fills_and_glyphs(html, 400);
+    // The one-line cell shares a row with a three-line neighbour (60px or more of text).
+    assert!(fills.iter().map(|r| r.height).max().unwrap() >= 60, "{fills:?}");
+}

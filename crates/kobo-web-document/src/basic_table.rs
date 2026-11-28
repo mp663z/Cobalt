@@ -519,6 +519,12 @@ impl<F: FontProvider> Painter<'_, F> {
             Length::Auto => None,
             Length::Px(width) => Some(width.saturating_sub(width_edges)),
             Length::Percent(_) if self.table_measure_depth > 0 => None,
+            // The ordinary block path has already resolved a percent width into `available`
+            // (applying it again squared it: 85% painted as 72%). Only the block-stack path
+            // hands the table its container's full width.
+            Length::Percent(_) if self.table_stack_depth == 0 => {
+                Some(available.saturating_sub(width_edges))
+            }
             Length::Percent(value) => Some(
                 u32::try_from(u64::from(available) * u64::from(value) / 10000)
                     .map_err(|_| "table-width")?
@@ -704,6 +710,20 @@ impl<F: FontProvider> Painter<'_, F> {
             }
             for (cell, cell_x, width, ink, block_cell) in painted_cells {
                 if block_cell {
+                    // The block pass filled only the content height; the cell's background spans
+                    // the whole row, so lay the row-tall fill under it (same colour, same cell).
+                    if let Some(color) = self.tree.boxes[cell].style.used_background_color() {
+                        table_fill(
+                            commands,
+                            commands.len(),
+                            cell_x,
+                            y,
+                            width,
+                            height,
+                            color,
+                            self.tree.boxes[cell].source,
+                        )?;
+                    }
                     commands.extend(ink);
                     self.stats.blocks_painted += 1;
                     continue;
