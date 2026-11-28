@@ -41,6 +41,8 @@ mod pictures;
 mod s0_native;
 mod saved;
 mod image_supply;
+#[cfg(test)]
+mod hn_tests;
 mod sheet_supply;
 use css_stage::CssStage;
 use pictures::Pictures;

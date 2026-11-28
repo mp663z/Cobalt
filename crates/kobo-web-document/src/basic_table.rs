@@ -103,11 +103,128 @@ impl<F: FontProvider> Painter<'_, F> {
         if node.children.is_empty() {
             return Ok((0, 0));
         }
-        let children = self.table_inline_children(cell)?;
+        let children = match self.table_inline_children(cell) {
+            Ok(children) => children,
+            Err("table-cell-content") => return self.block_intrinsic(cell, 0),
+            Err(reason) => return Err(reason),
+        };
+        self.inline_intrinsic(cell, &children)
+    }
+
+    /// Min/max-content widths of cell content that holds blocks or nested tables. Every piece
+    /// must be measurable; anything else refuses, so the table keeps its stacked fallback.
+    fn block_intrinsic(&mut self, owner: usize, depth: usize) -> Result<(u32, u32), &'static str> {
+        use crate::computed_style::Margin;
+        if depth > 8 {
+            return Err("table-cell-wrapper-bound");
+        }
+        let kids: Vec<usize> = self.tree.boxes[owner].children.clone();
+        let (mut min, mut max) = (0_u32, 0_u32);
+        let mut group: Vec<usize> = Vec::new();
+        let mut parts: Vec<(u32, u32)> = Vec::new();
+        for child in kids.iter().copied().chain(std::iter::once(usize::MAX)) {
+            let inline = child != usize::MAX
+                && !self.table_formatting_space(child)
+                && self.deep_pure_inline(&[child]);
+            if inline {
+                group.push(child);
+                continue;
+            }
+            if !group.is_empty() {
+                let taken = std::mem::take(&mut group);
+                parts.push(self.inline_intrinsic(owner, &taken)?);
+            }
+            if child == usize::MAX || self.table_formatting_space(child) {
+                continue;
+            }
+            let node = &self.tree.boxes[child];
+            let cs = node.style;
+            match node.kind {
+                BoxKind::Inline if node.children.is_empty() => {
+                    // A replaced image the painter does not draw still reserves its authored width.
+                    let width = if let Length::Px(width) = cs.width { width } else { 0 };
+                    parts.push((width, width));
+                }
+                BoxKind::Inline => parts.push(self.block_intrinsic(child, depth + 1)?),
+                BoxKind::Block | BoxKind::AnonymousBlock => {
+                    let edges = [cs.padding_left, cs.padding_right];
+                    if edges.contains(&crate::computed_style::PADDING_UNREPRESENTABLE) {
+                        return Err("table-cell-content");
+                    }
+                    let (Margin::Px(ml), Margin::Px(mr)) = (cs.margin_left, cs.margin_right) else {
+                        return Err("table-cell-content");
+                    };
+                    if ml < 0 || mr < 0 {
+                        return Err("table-cell-content");
+                    }
+                    let border = cs.decor.used_border();
+                    let extra = cs
+                        .padding_left
+                        .checked_add(cs.padding_right)
+                        .and_then(|v| v.checked_add(border[1]))
+                        .and_then(|v| v.checked_add(border[3]))
+                        .and_then(|v| v.checked_add(ml as u32))
+                        .and_then(|v| v.checked_add(mr as u32))
+                        .ok_or("table-cell-edges")?;
+                    let (mut lo, mut hi) = self.block_intrinsic(child, depth + 1)?;
+                    if let Length::Px(width) = cs.width {
+                        lo = width;
+                        hi = width;
+                    }
+                    parts.push((
+                        lo.checked_add(extra).ok_or("table-cell-edges")?,
+                        hi.checked_add(extra).ok_or("table-cell-edges")?,
+                    ));
+                }
+                BoxKind::Table => parts.push(self.nested_table_widths(child)?),
+                _ => return Err("table-cell-content"),
+            }
+        }
+        for (lo, hi) in parts {
+            min = min.max(lo);
+            max = max.max(hi);
+        }
+        Ok((min, max))
+    }
+
+    /// Dry-runs a nested table twice, at no room and at unbounded room, to read its minimum and
+    /// maximum outer widths. Percent widths count as auto, and nothing painted survives.
+    fn nested_table_widths(&mut self, table: usize) -> Result<(u32, u32), &'static str> {
+        if self.table_measure_depth >= 3 {
+            return Err("table-measure-nesting");
+        }
+        let before = self.stats.clone();
+        let visits = self.visits;
+        self.table_measure_depth += 1;
+        let mut widths = [0_u32; 2];
+        let mut outcome = Ok(());
+        for (slot, available) in widths.iter_mut().zip([0_u32, 100_000]) {
+            let mut scratch = Vec::new();
+            match self.layout_table(table, 0, 0, available, &mut scratch, (0, 0)) {
+                Ok(_) => *slot = self.table_outer_width,
+                Err(reason) => {
+                    outcome = Err(reason);
+                    break;
+                }
+            }
+        }
+        self.table_measure_depth -= 1;
+        self.stats = before;
+        self.visits = visits;
+        outcome?;
+        Ok((widths[0], widths[1].max(widths[0])))
+    }
+
+    fn inline_intrinsic(
+        &mut self,
+        cell: usize,
+        children: &[usize],
+    ) -> Result<(u32, u32), &'static str> {
+        let node = &self.tree.boxes[cell];
         if children.is_empty() {
             return Ok((0, 0));
         }
-        let (runs, _) = self.collect_runs_of(&children, node.style.color)?;
+        let (runs, _) = self.collect_runs_of(children, node.style.color)?;
         let face = self.face_for(cell);
         let mut min = 0_u32;
         let mut max = 0_u32;
@@ -348,6 +465,7 @@ impl<F: FontProvider> Painter<'_, F> {
             {
                 return Err("table-caption-without-grid");
             }
+            self.table_outer_width = 0;
             return Ok(0);
         };
         for row in &grid {
@@ -400,6 +518,7 @@ impl<F: FontProvider> Painter<'_, F> {
         let specified = match style.width {
             Length::Auto => None,
             Length::Px(width) => Some(width.saturating_sub(width_edges)),
+            Length::Percent(_) if self.table_measure_depth > 0 => None,
             Length::Percent(value) => Some(
                 u32::try_from(u64::from(available) * u64::from(value) / 10000)
                     .map_err(|_| "table-width")?
@@ -525,8 +644,24 @@ impl<F: FontProvider> Painter<'_, F> {
                     .and_then(|value| value.checked_sub(cs.padding_right))
                     .ok_or("table-cell-padding")?;
                 let mut ink = Vec::new();
-                let children = self.table_inline_children(cell)?;
-                let text_height = if children.is_empty() {
+                let block_cell = matches!(
+                    self.table_inline_children(cell),
+                    Err("table-cell-content")
+                );
+                let children = if block_cell {
+                    Vec::new()
+                } else {
+                    self.table_inline_children(cell)?
+                };
+                let text_height = if block_cell {
+                    // Blocks and nested tables inside the cell lay out as a block stack at the
+                    // cell's column width; that pass paints the cell's own background and border.
+                    self.table_stack_depth += 1;
+                    let height =
+                        self.layout_block_contents(cell, cell_x, y, width, &mut ink, _origin);
+                    self.table_stack_depth -= 1;
+                    height - i64::from(cs.padding_top) - i64::from(cs.padding_bottom)
+                } else if children.is_empty() {
                     0
                 } else {
                     self.paint_text_block(
@@ -564,10 +699,15 @@ impl<F: FontProvider> Painter<'_, F> {
                     0
                 };
                 height = height.max(natural.max(declared).max(minimum));
-                painted_cells.push((cell, cell_x, width, ink));
+                painted_cells.push((cell, cell_x, width, ink, block_cell));
                 cell_x += i64::from(width) + 2;
             }
-            for (cell, cell_x, width, ink) in painted_cells {
+            for (cell, cell_x, width, ink, block_cell) in painted_cells {
+                if block_cell {
+                    commands.extend(ink);
+                    self.stats.blocks_painted += 1;
+                    continue;
+                }
                 if let Some(color) = self.tree.boxes[cell].style.used_background_color() {
                     table_fill(
                         commands,
@@ -654,6 +794,7 @@ impl<F: FontProvider> Painter<'_, F> {
         }
         self.table_box_border(table, x, top, outer_width, y - top, commands)?;
         self.stats.blocks_painted += 1;
+        self.table_outer_width = outer_width;
         Ok(y - top + caption_height)
     }
 

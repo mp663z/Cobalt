@@ -250,7 +250,7 @@ fn page_table_ua_defaults_do_not_override_authored_display_none() {
 }
 
 #[test]
-fn nested_block_cell_falls_back_without_losing_text() {
+fn block_cell_keeps_native_columns_without_losing_text() {
     let html = br"<!doctype html><table><caption>Caption</caption><tr><td><p>Block cell</p></td><td>Peer</td></tr></table><p>After</p>";
     let style = kobo_web_document::parse_basic_style_tree(
         html,
@@ -262,7 +262,7 @@ fn nested_block_cell_falls_back_without_losing_text() {
     );
     let (_, stats, _) = paint_basic_page(&BoxTree::from_style(&style), 300, 500, &Face).unwrap();
     assert!(stats.skips.is_empty(), "{:?}", stats.skips);
-    assert_eq!(stats.approximations.get("table-stacked-fallback"), Some(&1));
+    assert!(!stats.approximations.contains_key("table-stacked-fallback"));
     assert_eq!(stats.text_blocks_painted, 4);
 }
 
@@ -587,7 +587,7 @@ fn undecorated_block_wrappers_in_cells_keep_native_columns() {
 }
 
 #[test]
-fn non_neutral_cell_wrappers_still_fall_back_without_losing_text() {
+fn non_neutral_cell_wrappers_keep_native_columns_without_losing_text() {
     for declaration in [
         "padding:2px",
         "margin:2px",
@@ -609,9 +609,8 @@ fn non_neutral_cell_wrappers_still_fall_back_without_losing_text() {
         );
         let (_, stats, _) =
             paint_basic_page(&BoxTree::from_style(&style), 300, 500, &Face).unwrap();
-        assert_eq!(
-            stats.approximations.get("table-stacked-fallback"),
-            Some(&1),
+        assert!(
+            !stats.approximations.contains_key("table-stacked-fallback"),
             "{declaration}"
         );
         assert_eq!(stats.text_blocks_painted, 2, "{declaration}");
@@ -645,7 +644,7 @@ fn formatted_neutral_cell_wrappers_keep_native_columns() {
 }
 
 #[test]
-fn non_collapsible_or_visible_text_beside_cell_block_still_falls_back() {
+fn visible_text_beside_cell_block_keeps_native_columns() {
     for prefix in ["&nbsp;", "Visible"] {
         let html = format!("<!doctype html><table><tr><td>{prefix}<div>Wrapped text</div></td><td>Peer</td></tr></table>");
         let style = kobo_web_document::parse_basic_style_tree(
@@ -658,11 +657,11 @@ fn non_collapsible_or_visible_text_beside_cell_block_still_falls_back() {
         );
         let (_, stats, _) =
             paint_basic_page(&BoxTree::from_style(&style), 300, 500, &Face).unwrap();
-        assert_eq!(
-            stats.approximations.get("table-stacked-fallback"),
-            Some(&1),
+        assert!(
+            !stats.approximations.contains_key("table-stacked-fallback"),
             "{prefix}"
         );
+        assert_eq!(stats.text_blocks_painted, 3, "{prefix}");
     }
 }
 
@@ -934,4 +933,46 @@ fn cell_pixel_min_height_constrains_shared_rows_with_box_sizing() {
         assert_eq!(cells[2].y, cells[0].y + expected as i32 + 2, "{sizing}");
         assert_eq!(stats.approximations.get("table-cell-min-height"), Some(&4));
     }
+}
+
+/// The shape of a link-aggregator front page: an outer layout table whose cell holds a story table,
+/// whose rows put a rank, a centered vote link wrapping an empty block, and a title side by side.
+#[test]
+fn story_table_nested_in_a_layout_table_keeps_rank_vote_and_title_on_one_row() {
+    let html = br"<!doctype html><style>body{margin:0}.t{background:#123456}</style><center><table width=85%><tr><td><table><tr><td class=t align=right valign=top>1.</td><td valign=top><center><a href=x><div style='width:10px;height:10px'></div></a></center></td><td>Story title</td></tr><tr><td class=t align=right>2.</td><td><center><a href=y><div style='width:10px;height:10px'></div></a></center></td><td>Next title</td></tr></table></td></tr></table>";
+    let style = kobo_web_document::parse_basic_style_tree(
+        html,
+        &[],
+        &Limits::DEFAULT,
+        None,
+        SupplyBudget::CANONICAL,
+        None,
+    );
+    let (commands, stats, _) =
+        paint_basic_page(&BoxTree::from_style(&style), 600, 500, &Face).unwrap();
+    // A block inside an inline link is a separate known limit: the empty vote box is counted and
+    // skipped, exactly as before. Nothing else may be skipped.
+    assert!(stats.skips.keys().all(|k| *k == "other-kind"), "{:?}", stats.skips);
+    assert!(
+        !stats.approximations.contains_key("table-stacked-fallback"),
+        "{:?}",
+        stats.approximations
+    );
+    let ranks: Vec<_> = commands
+        .iter()
+        .filter_map(|command| match command {
+            Command::Fill {
+                rect,
+                color: Rgb(0x12, 0x34, 0x56),
+                ..
+            } => Some(*rect),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ranks.len(), 2);
+    // Two compact rows, not one tall stack: the second rank sits one row below the first.
+    assert!(ranks[1].y > ranks[0].y);
+    assert!(ranks[1].y - ranks[0].y < 40, "{ranks:?}");
+    // The story rows stay inside the outer table's 85% width.
+    assert!(ranks[0].x + (ranks[0].width as i32) < 600);
 }

@@ -84,6 +84,10 @@ struct Painter<'a, F: FontProvider> {
     stats: PartialStats,
     visits: usize,
     table_stack_depth: usize,
+    /// Outer width of the table `layout_table` laid out last, read by nested-table measurement.
+    table_outer_width: u32,
+    /// Nesting depth of dry-run table measurements, and whether percent widths act as auto.
+    table_measure_depth: usize,
     viewport_w: i64,
     /// Cross-axis stretch hint for the next flex item laid out: the row's
     /// measured height. Consumed by that item's own background only.
@@ -2841,6 +2845,8 @@ pub fn paint_basic_page_families<F: FontProvider>(
         stats: PartialStats::default(),
         visits: 0,
         table_stack_depth: 0,
+        table_outer_width: 0,
+        table_measure_depth: 0,
         viewport_w: i64::from(viewport_width),
         flex_stretch_bg: None,
         flex_measure_depth: 0,
@@ -2912,6 +2918,8 @@ pub fn paint_basic_page(
         stats: PartialStats::default(),
         visits: 0,
         table_stack_depth: 0,
+        table_outer_width: 0,
+        table_measure_depth: 0,
         viewport_w: i64::from(viewport_width),
         flex_stretch_bg: None,
         flex_measure_depth: 0,
