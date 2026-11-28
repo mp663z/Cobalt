@@ -1034,3 +1034,19 @@ fn block_cell_background_spans_the_whole_row() {
     // The one-line cell shares a row with a three-line neighbour (60px or more of text).
     assert!(fills.iter().map(|r| r.height).max().unwrap() >= 60, "{fills:?}");
 }
+
+#[test]
+fn legacy_table_width_survives_unrelated_inline_style_but_explicit_width_wins() {
+    let css = "<style>body{margin:0}table{background:#123456}</style>";
+    let (hint, _) = normalized_fills_and_glyphs(format!("{css}<table width='100%' style='padding:2px'><tr><td>x</td></tr></table>").as_bytes(), 400);
+    let (explicit, _) = normalized_fills_and_glyphs(format!("{css}<table width='100%' style='width:120px;padding:2px'><tr><td>x</td></tr></table>").as_bytes(), 400);
+    assert!(hint[0].width > 350, "{hint:?}");
+    assert!(explicit[0].width < 150, "{explicit:?}");
+}
+
+#[test]
+fn legacy_table_width_loses_to_author_mobile_rule() {
+    let html = b"<style>body{margin:0}table{background:#123456}#main{width:100%}</style><table id='main' width='85%'><tr><td>x</td></tr></table>";
+    let (fills, _) = normalized_fills_and_glyphs(html, 400);
+    assert_eq!(fills[0].width, 400, "{fills:?}");
+}

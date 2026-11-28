@@ -1454,12 +1454,6 @@ impl<'a, F: FontProvider> Painter<'a, F> {
     }
 }
 
-/// A legacy `width` attribute value: 1 to 4 digits, optionally followed by `%`.
-fn width_hint_ok(value: &[u8]) -> bool {
-    let digits = value.strip_suffix(b"%").unwrap_or(value);
-    (1..=4).contains(&digits.len()) && digits.iter().all(u8::is_ascii_digit)
-}
-
 /// BASIC intake retains HTML tables for Page-view grid layout. Unsupported
 /// grids use the counted stacked fallback; presentational bgcolor and form
 /// control rewriting remain intake approximations.
@@ -1601,29 +1595,17 @@ fn normalize_tables_and_presentational(input: &[u8]) -> (Vec<u8>, usize, usize) 
                         .all(|b| b.is_ascii_alphanumeric() || *b == b'#' || *b == b'%')
                     && extract_attr(tag, b"style").is_none()
             });
-            // Presentational table width and cell align (HTML 4 hints) -> inline style, same
-            // restriction: only when the tag has no style attribute of its own. This outranks an
-            // author stylesheet rule on that element, an intake approximation like bgcolor.
+            // Cell align hints retain the existing inline intake approximation.
+            // Table width is supplied at low priority in the Page-table style entry.
             let hint = {
-                let table = lower == b"table";
                 let cell = matches!(lower.as_slice(), b"td" | b"th");
-                let width = extract_attr(tag, b"width")
-                    .filter(|v| table && width_hint_ok(v));
                 let align = extract_attr(tag, b"align").filter(|v| {
                     cell && (v.eq_ignore_ascii_case(b"left")
                         || v.eq_ignore_ascii_case(b"right")
                         || v.eq_ignore_ascii_case(b"center"))
                 });
-                if bounded && extract_attr(tag, b"style").is_none() && (width.is_some() || align.is_some()) {
+                if bounded && extract_attr(tag, b"style").is_none() && align.is_some() {
                     let mut text = Vec::new();
-                    if let Some(w) = width {
-                        text.extend_from_slice(b"width:");
-                        text.extend_from_slice(w);
-                        if w.last().is_some_and(u8::is_ascii_digit) {
-                            text.extend_from_slice(b"px");
-                        }
-                        text.push(b';');
-                    }
                     if let Some(a) = align {
                         text.extend_from_slice(b"text-align:");
                         text.extend(a.iter().map(u8::to_ascii_lowercase));

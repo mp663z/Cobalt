@@ -894,6 +894,31 @@ impl StyleTree {
                 specificity: (0, 0, 0),
                 source_order: 0,
             });
+            // Page-only legacy table width hint. A hint must lose to every author
+            // declaration, including responsive rules and unrelated inline padding.
+            if page_tables && AsRef::<str>::as_ref(&name.local) == "table" {
+                if let Some(raw) = css::attribute(nodes, handle, "width") {
+                    let raw = raw.trim();
+                    let digits = raw.strip_suffix('%').unwrap_or(raw);
+                    if (1..=4).contains(&digits.len()) && digits.bytes().all(|b| b.is_ascii_digit()) {
+                        if let Ok(n) = digits.parse::<u32>() {
+                            let width = if raw.ends_with('%') {
+                                Length::Percent(n * 100)
+                            } else {
+                                Length::Px(n)
+                            };
+                            declarations.push(Declaration {
+                                property: Property::Width,
+                                value: Value::Width(width),
+                                origin: Origin::UserAgent,
+                                important: false,
+                                specificity: (0, 0, 0),
+                                source_order: 0,
+                            });
+                        }
+                    }
+                }
+            }
             // CANDIDATE (extended-CSS opt-in entry only). The HTML user-agent sheet underlines `a[href]`, `u` and
             // `ins`, and colours `a[href]` rgb(0,0,238) (unvisited; a static render has no visited state). The base
             // did not model either, so an unstyled link was admitted and painted black without an underline while

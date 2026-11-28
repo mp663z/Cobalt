@@ -1,0 +1,164 @@
+   Compiling kobo-web-document v0.1.0 (/home/sandbox/cb/measure-basic/crates/kobo-web-document)
+warning: unused import: `html5ever::tendril::TendrilSink`
+    --> crates/kobo-web-document/src/css.rs:3989:9
+     |
+3989 |     use html5ever::tendril::TendrilSink;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` on by default
+
+warning: unused attribute
+    --> crates/kobo-web-document/src/box_tree.rs:2718:5
+     |
+2718 |     #[must_use]
+     |     ^^^^^^^^^^^ help: remove this attribute
+     |
+note: attribute also specified here
+    --> crates/kobo-web-document/src/box_tree.rs:2713:5
+     |
+2713 |     #[must_use]
+     |     ^^^^^^^^^^^
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: `#[warn(unused_attributes)]` on by default
+
+warning: variable does not need to be mutable
+   --> crates/kobo-web-document/src/basic_page.rs:203:13
+    |
+203 |         let mut margin = |s: &mut Self, m: Margin| -> Option<i64> {
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` on by default
+
+warning: unused variable: `node`
+    --> crates/kobo-web-document/src/basic_page.rs:1068:13
+     |
+1068 |         let node = &self.tree.boxes[index];
+     |             ^^^^ help: if this is intentional, prefix it with an underscore: `_node`
+     |
+     = note: `#[warn(unused_variables)]` on by default
+
+warning: variable does not need to be mutable
+   --> crates/kobo-web-document/src/basic_page.rs:708:25
+    |
+708 |                     let mut measurable = true;
+    |                         ----^^^^^^^^^^
+    |                         |
+    |                         help: remove this `mut`
+
+warning: unused variable: `table`
+    --> crates/kobo-web-document/src/basic_page.rs:1602:21
+     |
+1602 |                 let table = lower == b"table";
+     |                     ^^^^^ help: if this is intentional, prefix it with an underscore: `_table`
+
+warning: method `flex_units_shadow` is never used
+   --> crates/kobo-web-document/src/box_tree.rs:827:8
+    |
+603 | impl BoxTree {
+    | ------------ method in this implementation
+...
+827 |     fn flex_units_shadow(&self, container: usize, content_width: u32, legacy: &Option<Vec<i64>>) {
+    |        ^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` on by default
+
+warning: methods `paint_structure_valid` and `paint_structure_valid_with` are never used
+    --> crates/kobo-web-document/src/box_tree.rs:2606:19
+     |
+2324 | impl BoxTree {
+     | ------------ methods in this implementation
+...
+2606 |     pub(crate) fn paint_structure_valid(&self, limit: usize) -> bool {
+     |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+2613 |     pub(crate) fn paint_structure_valid_with(&self, limit: usize, allow_float_kernel: bool) -> bool {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple methods are never used
+    --> crates/kobo-web-document/src/css.rs:1773:19
+     |
+1768 | impl Selector {
+     | ------------- methods in this implementation
+...
+1773 |     pub(crate) fn matches_checked(&self, nodes: &[Node], handle: Handle) -> Option<bool> {
+     |                   ^^^^^^^^^^^^^^^
+...
+1776 |     pub(crate) fn matches_checked_scoped(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+1791 |     pub(crate) fn matches_checked_scoped_budget(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1813 |     pub(crate) fn matches_checked_target(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+1840 |     fn has_context_wrapper(&self) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^
+...
+1855 |     fn raw_dependencies_satisfied(&self, target: Option<Option<Handle>>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1925 |     pub(crate) fn matches_originating_checked(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1933 |     pub(crate) fn matches_originating_checked_scoped(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1941 |     pub(crate) fn matches_originating_checked_scoped_budget(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1976 |     pub(crate) fn is_extended(&self) -> bool {
+     |                   ^^^^^^^^^^^
+
+warning: function `preorder` is never used
+    --> crates/kobo-web-document/src/css.rs:3990:8
+     |
+3990 |     fn preorder(nodes: &[Node], at: Handle, out: &mut Vec<Handle>) {
+     |        ^^^^^^^^
+
+warning: `kobo-web-document` (lib) generated 10 warnings (run `cargo fix --lib -p kobo-web-document` to apply 4 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 3.38s
+     Running tests/basic_table_grid.rs (target/debug/deps/basic_table_grid-d8efa0f257522cba)
+
+running 36 tests
+test block_cell_keeps_native_columns_without_losing_text ... ok
+test block_cell_background_spans_the_whole_row ... ok
+test caption_paints_before_native_grid_without_forcing_a_stack ... ok
+test cell_backgrounds_fill_the_shared_row_height_and_padding_is_reserved ... ok
+test cell_content_can_grow_beyond_a_declared_short_row_height ... ok
+test cell_pixel_min_height_constrains_shared_rows_with_box_sizing ... ok
+test cell_pixel_min_width_constrains_auto_columns_with_box_sizing ... ok
+test colspan_cell_covers_shared_columns_and_internal_gap ... ok
+test declared_border_box_cell_width_already_includes_edges ... ok
+test columns_align_across_rows ... ok
+test declared_cell_content_width_reserves_padding_and_border_edges ... ok
+test direct_cells_receive_an_anonymous_row ... ok
+test declared_cell_content_height_reserves_vertical_edges ... ok
+test formatted_neutral_cell_wrappers_keep_native_columns ... ok
+test legacy_cell_align_attribute_aligns_text_and_stylesheet_text_align_applies ... ok
+test legacy_table_width_loses_to_author_mobile_rule ... ok
+test legacy_table_width_attribute_sets_the_table_width ... ok
+test legacy_table_width_survives_unrelated_inline_style_but_explicit_width_wins ... ok
+test native_outer_table_border_surrounds_grid_without_stacking ... ok
+test native_page_table_has_shared_columns_without_model_overrides ... ok
+test padded_solid_caption_keeps_grid_and_its_own_border_box_above_table ... ok
+test page_intake_retains_native_tables_and_stacks_unsupported_spans ... ok
+test page_table_ua_defaults_do_not_override_authored_display_none ... ok
+test row_group_background_spans_rows_and_internal_spacing_below_row_colors ... ok
+test non_neutral_cell_wrappers_keep_native_columns_without_losing_text ... ok
+test row_group_borders_still_use_counted_readable_fallback ... ok
+test row_height_is_a_minimum_shared_by_cells_and_following_rows ... ok
+test separated_solid_cell_borders_use_the_shared_row_border_box ... ok
+test short_rows_leave_empty_slots_without_stacking_or_shifting_columns ... ok
+test stacked_table_fallback_backgrounds_stay_inside_outer_border ... ok
+test table_outer_padding_reserves_space_inside_border_without_stacking ... ok
+test undecorated_block_wrappers_in_cells_keep_native_columns ... ok
+test story_table_nested_in_a_layout_table_keeps_rank_vote_and_title_on_one_row ... ok
+test unsupported_cell_span_uses_counted_content_preserving_fallback ... ok
+test unsupported_caption_edges_keep_counted_fallback ... ok
+test visible_text_beside_cell_block_keeps_native_columns ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
