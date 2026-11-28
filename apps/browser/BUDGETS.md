@@ -1852,3 +1852,32 @@ App previously passed one Atkinson adapter to all3families, now Mono uses genuin
 DejaVuSansMono regular+bold. ARM6003644B, up681464B vs5322180beforefamilyfonts;
 not a same-revision envcomparison. Qualification61dd70e evidence importedonly,
 f1c616b ARM5321140 retainedwith provenance, devicegateOPEN.
+
+
+## Optional Page-view CJK file (November 29, 2026)
+
+CJK font bytes are not embedded in the browser. Page view optionally reads
+`/mnt/onboard/.adds/cobalt/data/browser/cjk.ttf`, or the explicit path in
+`KOBO_PAGE_CJK_FONT`. Only regular files up to 2 MiB are accepted, with a
+bounded read checked again after reading. Missing, oversized or malformed
+files leave the existing fonts and visible missing-glyph boxes unchanged.
+This is Page-view-only, not native Reader font configuration.
+
+The optional face uses lazy outline loading. Its geometry cache is limited to
+256 entries / 1 MiB. Font bytes are retained by the face and shaping session,
+so allow up to twice the file size, plus parser metadata, glyph-index tables
+and the geometry cache. This is not a total RSS bound or hardware qualification.
+No persistent raster-mask cache is added.
+
+A separately distributed OFL Noto Sans SC derivative, renamed Cobalt CJK Subset,
+contains GB2312 level-1 characters, kana and CJK punctuation, plus eight common
+traditional/Japanese forms: 4,016 covered codepoints, 1,230,576 bytes. It is
+limited coverage, not all Chinese, Japanese or Korean. Uncovered characters
+keep tofu. Supply a licensed compatible font under the same file cap for more
+coverage. Installing/removing the file takes effect on the next Page session.
+
+ARM release browser with the loader: 6,054,332 bytes, versus 6,051,484 bytes
+with only the headphones fallback, +2,848 bytes. With the qualification simple
+app baseline 1,270,604 bytes, hello + 5 MiB is 6,513,484 bytes, leaving 459,152.
+The separately loaded font is excluded from that binary figure and consumes
+storage and runtime memory when installed.

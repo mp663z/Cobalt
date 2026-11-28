@@ -160,6 +160,26 @@ impl PageFontSession {
         Ok(())
     }
 
+    /// Load one optional external coverage face without changing the session on failure.
+    /// At most 2 MiB is read; absent, malformed and oversized files return false.
+    /// Outline geometry uses the bounded lazy cache, not eager full-face generation.
+    pub fn add_optional_fallback_file(&mut self, path: &std::path::Path) -> bool {
+        use std::io::Read;
+        const LIMIT: u64 = 2 * 1024 * 1024;
+        if self.fallback.len() >= 16 { return false; }
+        let Ok(file) = std::fs::File::open(path) else { return false; };
+        if file.metadata().map_or(true, |m| !m.is_file() || m.len() > LIMIT) { return false; }
+        let mut bytes = Vec::new();
+        if file.take(LIMIT + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > LIMIT {
+            return false;
+        }
+        let Ok(font) = Font::from_bytes_lazy(bytes.as_slice(), FontSettings::default()) else { return false; };
+        self.fallback.push(font);
+        self.fallback_bytes.push(bytes);
+        self.fallback_styles.push((false, false));
+        true
+    }
+
     fn primary(&self, bold: bool, italic: bool) -> &Font {
         match (bold, italic) {
             (true, true) => self.bold_italic.as_ref().unwrap_or(&self.bold),
@@ -694,5 +714,30 @@ mod headphones_coverage_test {
         assert!(!glyph.missing);
         assert!(glyph.coverage.iter().any(|v| *v > 0));
         assert!(!session.has_glyph('漢', false, false));
+    }
+}
+
+#[cfg(test)]
+mod optional_file_test {
+    use super::PageFontSession;
+    #[test]
+    fn optional_files_fail_closed_without_losing_primary_or_tofu() {
+        let dir = std::env::temp_dir().join(format!("cobalt-optional-font-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("face.ttf");
+        let mut session = PageFontSession::from_bytes(crate::TEXT_FONT, crate::DISPLAY_FONT).unwrap();
+        assert!(!session.add_optional_fallback_file(&path));
+        std::fs::write(&path, b"not a font").unwrap();
+        assert!(!session.add_optional_fallback_file(&path));
+        let file = std::fs::File::create(&path).unwrap();
+        file.set_len(2 * 1024 * 1024 + 1).unwrap();
+        assert!(!session.add_optional_fallback_file(&path));
+        assert!(session.has_glyph('A', false, false));
+        assert!(session.raster('漢', 24, false, false).unwrap().missing);
+        std::fs::write(&path, include_bytes!("../fonts/CobaltHeadphones.ttf")).unwrap();
+        assert!(session.add_optional_fallback_file(&path));
+        assert!(session.has_glyph('🎧', false, false));
+        assert!(!session.raster('🎧', 24, false, false).unwrap().missing);
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

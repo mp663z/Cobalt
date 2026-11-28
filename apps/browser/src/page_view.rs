@@ -53,9 +53,13 @@ impl PageFontAdapter {
     /// The bundled licensed faces (Atkinson regular and bold). Complex
     /// scripts need a fallback face added on the session first.
     pub(crate) fn bundled() -> Option<Self> {
-        PageFontSession::bundled().ok().map(|session| Self {
-            session: std::rc::Rc::new(session),
-        })
+        let mut session = PageFontSession::bundled().ok()?;
+        let path = std::env::var_os("KOBO_PAGE_CJK_FONT").map_or_else(
+            || std::path::PathBuf::from("/mnt/onboard/.adds/cobalt/data/browser/cjk.ttf"),
+            std::path::PathBuf::from,
+        );
+        session.add_optional_fallback_file(&path);
+        Some(Self { session: std::rc::Rc::new(session) })
     }
 
     fn load_monospace() -> Option<std::rc::Rc<PageFontSession>> {

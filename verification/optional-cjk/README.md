@@ -1,0 +1,3 @@
+# Optional external CJK font
+
+See apps/browser/BUDGETS.md for bounds, path and memory caveats. Text56pass; browser293pass8ignored301inventory. Actual app TLS fixture screenshot inspected for Japanese/Chinese outlines, headphones and Latin. Initial4011-codepoint font left語 as tofu; optional renamed4016-codepoint asset includes it. Missing-file behavior is tested separately and keeps tofu. ARM6054332B, +2848B loader cost,459152B below hello+5MiB using qualification1270604B hello baseline. Optional font is separately licensed/distributed, not embedded. Probe uses local font path and fixture, not a claim about live-site conformance.
