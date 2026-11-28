@@ -59,5 +59,33 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "style_tree"
+path = "fuzz_targets/style_tree.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "css_sheet"
+path = "fuzz_targets/css_sheet.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "stylesheet_decode"
+path = "fuzz_targets/stylesheet_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "url_join"
+path = "fuzz_targets/url_join.rs"
+test = false
+doc = false
+bench = false
+
 [patch.crates-io]
 fontdue = { path = "../../../vendor/fontdue" }
