@@ -52,6 +52,7 @@ impl PageFontSession {
     pub fn bundled() -> Result<Self, &'static str> {
         let mut session = Self::from_bytes(crate::TEXT_FONT, crate::DISPLAY_FONT)?;
         session.add_fallback(include_bytes!("../fonts/NotoSans-Cyrillic.ttf"))?;
+        session.add_fallback(include_bytes!("../fonts/CobaltHeadphones.ttf"))?;
         session.add_fallback(include_bytes!("../fonts/NotoSansDevanagari.ttf"))?;
         session.add_fallback(include_bytes!("../fonts/KoboPage-arabic.ttf"))?;
         session.add_fallback(include_bytes!("../fonts/KoboPage-hebrew.ttf"))?;
@@ -679,5 +680,19 @@ mod lazy_geometry_parity {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod headphones_coverage_test {
+    use super::PageFontSession;
+    #[test]
+    fn bundled_headphones_has_real_outline() {
+        let session = PageFontSession::bundled().unwrap();
+        assert!(session.has_glyph('🎧', false, false));
+        let glyph = session.raster('🎧', 24, false, false).unwrap();
+        assert!(!glyph.missing);
+        assert!(glyph.coverage.iter().any(|v| *v > 0));
+        assert!(!session.has_glyph('漢', false, false));
     }
 }

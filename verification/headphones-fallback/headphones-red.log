@@ -1,0 +1,31 @@
+warning: function `draw_fallback_text` is never used
+     --> crates/kobo-ui/src/lib.rs:16885:4
+      |
+16885 | fn draw_fallback_text(surface: &mut Surface,text: &str,x:i32,y:i32,size:FontSize,tone:u8,clip:Rect) {
+      |    ^^^^^^^^^^^^^^^^^^
+      |
+      = note: `#[warn(dead_code)]` on by default
+
+warning: `kobo-ui` (lib) generated 1 warning
+   Compiling kobo-text v0.3.25 (/home/sandbox/cb/measure-basic/crates/kobo-text)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.64s
+     Running unittests src/lib.rs (target/debug/deps/kobo_text-8bdcb14f11ac9523)
+
+running 1 test
+test page_font_session::headphones_coverage_test::bundled_headphones_has_real_outline ... FAILED
+
+failures:
+
+---- page_font_session::headphones_coverage_test::bundled_headphones_has_real_outline stdout ----
+
+thread 'page_font_session::headphones_coverage_test::bundled_headphones_has_real_outline' panicked at crates/kobo-text/src/page_font_session.rs:691:9:
+assertion failed: session.has_glyph('🎧', false, false)
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    page_font_session::headphones_coverage_test::bundled_headphones_has_real_outline
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 54 filtered out; finished in 0.24s
+
+error: test failed, to rerun pass `-p kobo-text --lib`
