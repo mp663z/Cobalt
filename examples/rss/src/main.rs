@@ -1633,6 +1633,7 @@ impl KoboApp for Feeds {
             | StoreResult::ShelfWritten { .. }
             | StoreResult::ShelfRead { .. }
             | StoreResult::ShelfRemoved { .. }
+            | StoreResult::ShelfReserved { .. }
             | StoreResult::Shelf(_) => {}
         }
     }

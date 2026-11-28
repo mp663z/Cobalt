@@ -954,6 +954,13 @@ pub enum StoreRequest {
     ShelfRemove { name: String },
     /// Lists the blobs this application has finished writing, with their sizes.
     ShelfList,
+    /// Asks, before the first chunk, whether a blob of `size` bytes would fit.
+    ///
+    /// Advisory and side-effect free: nothing is held, created or listed. It
+    /// exists so a download that cannot fit is refused before the bytes move,
+    /// with the same answers a write would give ([`StoreError::TooFull`] for
+    /// the application's allowance, [`StoreError::NoRoom`] for the card).
+    ShelfReserve { name: String, size: u32 },
 }
 
 /// Where an application stands relative to the panel.
@@ -1036,6 +1043,8 @@ pub enum StoreResult {
         name: String,
     },
     Shelf(Vec<(String, u32)>),
+    /// A blob of `size` bytes would fit under `name`. Nothing was held.
+    ShelfReserved { name: String, size: u32 },
 }
 
 /// Why a store request was refused.
@@ -2343,6 +2352,11 @@ fn encode_store_request(
             push_string(payload, name)?;
         }
         StoreRequest::ShelfList => payload.push(7),
+        StoreRequest::ShelfReserve { name, size } => {
+            payload.push(8);
+            push_string(payload, name)?;
+            push_u32(payload, *size);
+        }
     }
     Ok(())
 }
@@ -2421,6 +2435,11 @@ fn encode_store_result(payload: &mut Vec<u8>, result: &StoreResult) -> Result<()
                 push_string(payload, name)?;
                 push_u32(payload, *size);
             }
+        }
+        StoreResult::ShelfReserved { name, size } => {
+            payload.push(9);
+            push_string(payload, name)?;
+            push_u32(payload, *size);
         }
     }
     Ok(())
@@ -4930,6 +4949,10 @@ pub fn decode(bytes: &[u8]) -> Result<Frame, ProtocolError> {
                 name: reader.string()?,
             },
             7 => StoreRequest::ShelfList,
+            8 => StoreRequest::ShelfReserve {
+                name: reader.string()?,
+                size: reader.u32()?,
+            },
             _ => return Err(ProtocolError::InvalidValue("store request")),
         }),
         14 => Message::StoreResult(match reader.u8()? {
@@ -5002,6 +5025,10 @@ pub fn decode(bytes: &[u8]) -> Result<Frame, ProtocolError> {
                 }
                 StoreResult::Shelf(blobs)
             }
+            9 => StoreResult::ShelfReserved {
+                name: reader.string()?,
+                size: reader.u32()?,
+            },
             _ => return Err(ProtocolError::InvalidValue("store result")),
         }),
         15 => Message::Lifecycle(match reader.u8()? {
@@ -6260,6 +6287,10 @@ fn store_request_len(request: &StoreRequest) -> Result<usize, ProtocolError> {
         StoreRequest::ShelfRemove { name } => {
             add_encoded_len(&mut length, encoded_string_len(name)?)?;
         }
+        StoreRequest::ShelfReserve { name, .. } => {
+            add_encoded_len(&mut length, encoded_string_len(name)?)?;
+            add_encoded_len(&mut length, 4)?;
+        }
     }
     Ok(length)
 }
@@ -6291,7 +6322,7 @@ fn store_result_len(result: &StoreResult) -> Result<usize, ProtocolError> {
             }
         }
         StoreResult::Denied(_) => add_encoded_len(&mut length, 1)?,
-        StoreResult::ShelfWritten { name, .. } => {
+        StoreResult::ShelfWritten { name, .. } | StoreResult::ShelfReserved { name, .. } => {
             add_encoded_len(&mut length, encoded_string_len(name)?)?;
             add_encoded_len(&mut length, 4)?;
         }
@@ -10408,6 +10439,22 @@ mod store_tests {
                 predicted,
                 "{message:?} encodes to a different length than it predicted"
             );
+            assert_eq!(message_round_trip(message.clone()), message);
+        }
+    }
+
+    #[test]
+    fn shelf_reserve_request_and_answer_round_trip() {
+        for message in [
+            Message::StoreRequest(StoreRequest::ShelfReserve {
+                name: "book.epub".into(),
+                size: 31_000_000,
+            }),
+            Message::StoreResult(StoreResult::ShelfReserved {
+                name: "book.epub".into(),
+                size: 31_000_000,
+            }),
+        ] {
             assert_eq!(message_round_trip(message.clone()), message);
         }
     }

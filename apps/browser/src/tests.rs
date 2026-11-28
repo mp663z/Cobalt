@@ -920,6 +920,7 @@ impl Store {
                 self.shelf.remove(&name);
                 StoreResult::ShelfRemoved { name }
             }
+            R::ShelfReserve { name, size } => StoreResult::ShelfReserved { name, size },
             R::ShelfList => StoreResult::Shelf(
                 self.shelf
                     .iter()

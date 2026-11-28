@@ -2082,6 +2082,7 @@ mod tests {
                 writes.remove(&name);
                 StoreResult::ShelfRemoved { name }
             }
+            StoreRequest::ShelfReserve { name, size } => StoreResult::ShelfReserved { name, size },
             StoreRequest::ShelfList => StoreResult::Shelf(
                 blobs
                     .iter()

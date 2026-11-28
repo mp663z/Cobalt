@@ -105,6 +105,7 @@ impl Shelf {
                     StoreRequest::ShelfWrite { .. }
                     | StoreRequest::ShelfRead { .. }
                     | StoreRequest::ShelfRemove { .. }
+                    | StoreRequest::ShelfReserve { .. }
                     | StoreRequest::ShelfList => Some(StoreResult::Denied(StoreError::Unwritable)),
                     _ => None,
                 }
@@ -123,6 +124,7 @@ impl Shelf {
                 length,
             } => Some(Self::read(root, name, *offset, *length)),
             StoreRequest::ShelfRemove { name } => Some(Self::remove(root, name)),
+            StoreRequest::ShelfReserve { name, size } => Some(Self::reserve(root, name, *size)),
             StoreRequest::ShelfList => Some(Self::list(root)),
             _ => None,
         }
@@ -262,6 +264,37 @@ impl Shelf {
         {
             Ok(()) => StoreResult::ShelfRemoved { name: name.into() },
             Err(_) => StoreResult::Denied(StoreError::Unwritable),
+        }
+    }
+
+    /// Answers whether a blob of `size` bytes would be accepted, holding nothing.
+    ///
+    /// The same three checks a write makes at offset zero, in the same order,
+    /// so the answer here is the answer the first chunk would get. It creates
+    /// no directory and no file: an application that asks and then walks away
+    /// leaves nothing behind.
+    fn reserve(root: &Path, name: &str, size: u32) -> StoreResult {
+        if !is_valid_key(name) {
+            return StoreResult::Denied(StoreError::BadKey);
+        }
+        let wanted = u64::from(size);
+        if !path_for(root, name).exists() && count(root) >= MAX_SHELF_BLOBS {
+            return StoreResult::Denied(StoreError::TooFull);
+        }
+        // What this blob would replace does not count against it, for the
+        // same reason a re-download is allowed to overwrite a partial.
+        let replaced = size_of(&partial_path(root, name))
+            .unwrap_or(0)
+            .saturating_add(size_of(&path_for(root, name)).unwrap_or(0));
+        if usage(root).saturating_sub(replaced).saturating_add(wanted) > MAX_SHELF_BYTES {
+            return StoreResult::Denied(StoreError::TooFull);
+        }
+        if !room_for(root, wanted) {
+            return StoreResult::Denied(StoreError::NoRoom);
+        }
+        StoreResult::ShelfReserved {
+            name: name.into(),
+            size,
         }
     }
 
@@ -758,5 +791,99 @@ mod tests {
         // device whose statvfs is unusual is worse than the problem. A NUL
         // cannot be passed to the kernel, and neither can its parent.
         assert!(room_for(Path::new("a\u{0}b"), 1));
+    }
+
+    fn reserve(shelf: &Shelf, name: &str, size: u32) -> StoreResult {
+        shelf
+            .handle(&StoreRequest::ShelfReserve {
+                name: name.into(),
+                size,
+            })
+            .expect("a shelf request")
+    }
+
+    #[test]
+    fn reserve_answers_like_a_first_chunk_and_holds_nothing() {
+        let root = temporary_root();
+        let shelf = Shelf::new(&root);
+        assert_eq!(
+            reserve(&shelf, "book.epub", 1000),
+            StoreResult::ShelfReserved {
+                name: "book.epub".into(),
+                size: 1000
+            }
+        );
+        // Nothing created: not the directory, not a partial, not a listing.
+        assert!(!root.exists());
+        assert_eq!(shelf.handle(&StoreRequest::ShelfList), Some(StoreResult::Shelf(vec![])));
+        assert_eq!(
+            reserve(&shelf, "../x", 1),
+            StoreResult::Denied(StoreError::BadKey)
+        );
+        let over = u32::try_from(MAX_SHELF_BYTES + 1).unwrap_or(u32::MAX);
+        assert_eq!(
+            reserve(&shelf, "big", over),
+            StoreResult::Denied(StoreError::TooFull)
+        );
+    }
+
+    #[test]
+    fn reserve_counts_what_the_shelf_holds_but_not_what_it_would_replace() {
+        let root = temporary_root();
+        let shelf = Shelf::new(&root);
+        fs::create_dir_all(&root).unwrap();
+        // 255 MiB already held under another name leaves 1 MiB.
+        fs::File::create(path_for(&root, "held"))
+            .unwrap()
+            .set_len(MAX_SHELF_BYTES - 1024 * 1024)
+            .unwrap();
+        assert!(matches!(
+            reserve(&shelf, "new", 1024 * 1024),
+            StoreResult::ShelfReserved { .. }
+        ));
+        assert_eq!(
+            reserve(&shelf, "new", 1024 * 1024 + 1),
+            StoreResult::Denied(StoreError::TooFull)
+        );
+        // Replacing the held blob itself frees its own bytes.
+        assert!(matches!(
+            reserve(&shelf, "held", u32::try_from(MAX_SHELF_BYTES - 1).unwrap()),
+            StoreResult::ShelfReserved { .. }
+        ));
+        let _ignored = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn an_unavailable_shelf_refuses_a_reserve() {
+        assert_eq!(
+            reserve(&Shelf::unavailable(), "a", 1),
+            StoreResult::Denied(StoreError::Unwritable)
+        );
+    }
+
+    #[test]
+    fn remove_is_the_cancel_primitive_and_discards_the_partial() {
+        let root = temporary_root();
+        let shelf = Shelf::new(&root);
+        assert!(matches!(
+            write(&shelf, "dl.epub", 0, b"half", false),
+            StoreResult::ShelfWritten { size: 4, .. }
+        ));
+        assert!(partial_path(&root, "dl.epub").exists());
+        assert!(matches!(
+            shelf.handle(&StoreRequest::ShelfRemove { name: "dl.epub".into() }),
+            Some(StoreResult::ShelfRemoved { .. })
+        ));
+        assert!(!partial_path(&root, "dl.epub").exists());
+        assert_eq!(
+            read(&shelf, "dl.epub", 0, 10),
+            StoreResult::Denied(StoreError::Missing)
+        );
+        // A cancelled download leaves room for the next one at offset zero.
+        assert!(matches!(
+            write(&shelf, "dl.epub", 0, b"whole", true),
+            StoreResult::ShelfWritten { size: 5, .. }
+        ));
+        let _ignored = fs::remove_dir_all(&root);
     }
 }

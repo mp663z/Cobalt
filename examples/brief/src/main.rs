@@ -881,6 +881,7 @@ impl KoboApp for Brief {
             | StoreResult::ShelfWritten { .. }
             | StoreResult::ShelfRead { .. }
             | StoreResult::ShelfRemoved { .. }
+            | StoreResult::ShelfReserved { .. }
             | StoreResult::Shelf(_) => {}
         }
     }

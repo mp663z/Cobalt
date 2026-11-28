@@ -102,6 +102,7 @@ impl Store {
             StoreRequest::ShelfWrite { .. }
             | StoreRequest::ShelfRead { .. }
             | StoreRequest::ShelfRemove { .. }
+            | StoreRequest::ShelfReserve { .. }
             | StoreRequest::ShelfList => StoreResult::Denied(StoreError::Unwritable),
         }
     }

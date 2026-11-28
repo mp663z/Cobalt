@@ -871,6 +871,7 @@ impl KoboApp for Todo {
             | StoreResult::ShelfWritten { .. }
             | StoreResult::ShelfRead { .. }
             | StoreResult::ShelfRemoved { .. }
+            | StoreResult::ShelfReserved { .. }
             | StoreResult::Shelf(_) => {}
         }
     }
