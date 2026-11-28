@@ -12,3 +12,22 @@ fn absent_required_class_avoids_irrelevant_relational_fuel_refusal() {
     let tree = parse_basic_style_tree(positive.as_bytes(), &[css], &Limits::DEFAULT, None, SupplyBudget::CANONICAL, None);
     assert!(tree.truncated, "a potentially matching relational scan still obeys its fuel bound");
 }
+
+#[test]
+fn wrapper_keys_are_not_mistaken_for_required_positive_compounds() {
+    let html = b"<!doctype html><style>p:not(.absent){color:red} p:not(.absent,.other){background-color:blue}</style><p class=present>kept</p>";
+    let tree = parse_basic_style_tree(html, &[], &Limits::DEFAULT, None, SupplyBudget::CANONICAL, None);
+    assert!(!tree.truncated);
+    let p = tree.nodes.iter().find(|node| node.tag=="p").unwrap();
+    assert_eq!(p.style.color, 0xff0000);
+    assert_eq!(p.style.background_color, Some(0x0000ff));
+}
+
+#[test]
+fn globally_present_key_is_not_an_ancestor_match_claim() {
+    let html = b"<!doctype html><style>.present p{color:red}</style><aside class=present>elsewhere</aside><p>kept</p>";
+    let tree = parse_basic_style_tree(html, &[], &Limits::DEFAULT, None, SupplyBudget::CANONICAL, None);
+    assert!(!tree.truncated);
+    let p = tree.nodes.iter().find(|node| node.tag=="p").unwrap();
+    assert_ne!(p.style.color, 0xff0000);
+}
