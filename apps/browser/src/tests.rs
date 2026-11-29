@@ -3303,3 +3303,17 @@ fn download_list_fits_all_text_sizes_and_keeps_local_urls_private(){
  for scale in TextScale::STEPS{let metrics=DisplayMetrics{text_scale:scale,..kobo_ui::CLARA_BW_METRICS};let screen=r.app().downloads.screen().unwrap();assert!(kobo_web_layout::fits(&screen,&metrics));}
  r.action(action_id("download-file-0"));let debug=format!("{:?}",r.app().downloads.screen().unwrap());assert!(!debug.contains("downloads.invalid"));
 }
+
+#[test]
+fn download_stale_actions_never_replace_active_transfer_or_open_twice(){
+ let mut store=Store::default();let mut r=runner_with(&mut store);
+ r.app_mut().downloads.offer(Url::parse("https://example.org/book.txt").unwrap());let commands=r.action(action_id("download-start"));let commands=store.pump(&mut r,commands);let task=fetches(&commands)[0].0;
+ let key=r.app().downloads.transfer.as_ref().unwrap().key.clone();let commands=r.action(action_id("download-start"));assert!(fetches(&commands).is_empty());assert_eq!(r.app().downloads.transfer.as_ref().unwrap().key,key);r.action(action_id("download-done"));assert!(r.app().downloads.visible);
+ let commands=r.task_outcome(task,TaskOutcome::Completed(b"Book words.".to_vec()));store.pump(&mut r,commands);
+ let commands=r.action(action_id("download-open"));let again=r.action(action_id("download-open"));assert!(!again.iter().any(|c|matches!(c,kobo_sdk::Command::Store(kobo_sdk::StoreRequest::ShelfRead{..}))));store.pump(&mut r,commands);assert!(r.app().downloads.book.is_open());
+}
+#[test]
+fn download_list_accepts_only_the_visible_files(){
+ let mut r=runner(TextScale::Default);r.app_mut().downloads.visible=true;r.app_mut().downloads.listing=true;r.app_mut().downloads.files=(0..7).map(|i|(format!("download-{i}.epub"),100)).collect();
+ r.action(action_id("download-file-6"));assert!(r.app().downloads.listing);r.action(action_id("download-list-next"));r.action(action_id("download-file-0"));assert!(r.app().downloads.listing);r.action(action_id("download-file-2"));assert!(!r.app().downloads.listing);assert_eq!(r.app().downloads.transfer.as_ref().unwrap().key,"download-2.epub");
+}

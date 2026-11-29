@@ -350,6 +350,8 @@ impl Downloads {
                 .files
                 .iter()
                 .enumerate()
+                .skip(self.list_page * LIST_ROWS)
+                .take(LIST_ROWS)
                 .find(|(i, _)| a == action_id(&format!("download-file-{i}")))
                 .map(|(_, f)| f.clone());
             if let Some((key, size)) = chosen {
@@ -382,6 +384,7 @@ impl Downloads {
             return true;
         }
         if a == action_id("download-start") || a == action_id("download-retry") {
+            if !self.transfer.as_ref().is_some_and(|t| matches!((&t.phase,a), (Phase::Confirm,id) if id==action_id("download-start")) || matches!((&t.phase,a),(Phase::Failed(_),id) if id==action_id("download-retry"))){return true;}
             if let Some(t) = &self.transfer {
                 let url = t.url.clone();
                 self.transfer = Some(Transfer::new(url));
@@ -395,6 +398,9 @@ impl Downloads {
         if a == action_id("download-open") {
             if let Some(t) = &self.transfer {
                 if matches!(t.phase, Phase::Complete | Phase::OpenFailed(_)) {
+                    if self.opening {
+                        return true;
+                    }
                     let mut local = kobo_sdk::ShelfDownload::new(t.key.clone()).at_most(MAX_BYTES);
                     local.start(c);
                     self.local = Some(local);
@@ -430,6 +436,15 @@ impl Downloads {
             return true;
         }
         if a == action_id("download-done") {
+            if self.transfer.as_ref().is_some_and(|t| {
+                matches!(
+                    t.phase,
+                    Phase::Fetching | Phase::Saving | Phase::Reserving | Phase::Removing
+                )
+            }) || self.opening
+            {
+                return true;
+            }
             self.visible = false;
             return true;
         }
