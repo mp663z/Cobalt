@@ -114,6 +114,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             } => list
                 .fill(rect, color, source)
                 .map_err(|e| format!("{e:?}"))?,
+            Command::BgImage { area, spec, source } => list
+                .bg_image(area, spec, source)
+                .map_err(|e| format!("{e:?}"))?,
             Command::GlyphRun {
                 bounds,
                 layout,

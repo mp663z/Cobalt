@@ -4459,8 +4459,13 @@ mod background_image_none_tests {
                 Some(0xff_00_00)
             );
         }
+        // `url()` is a supported single layer now (bg_image lane); it paints
+        // only when the host supplies a bitmap, and is not `unsupported`.
+        let html = "<!doctype html><p style='background-image:url(x)'>ab</p>";
+        let tree = parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT);
+        assert!(!tree.unsupported);
+        assert_eq!(tree.bg_urls, vec!["x".to_owned()]);
         for image in [
-            "url(x)",
             "linear-gradient(red,blue)",
             "none,url(x)",
             "inherit",
