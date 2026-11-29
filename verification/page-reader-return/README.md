@@ -13,3 +13,6 @@ pre-Reader second page. Inspected restored-page.png. Source:
 https://docs.python.org/3/tutorial/introduction.html
 No semantic alignment of the native Reader itself is claimed. This preserves
 Page return, not equivalent place across two different layout engines.
+
+Full browser followup at5d672bf4:329tests320pass9ignored. Shared engine unchanged,
+prior153shared1042pass15ignored458unitpass3ignored. Localz6126772B,+792.
