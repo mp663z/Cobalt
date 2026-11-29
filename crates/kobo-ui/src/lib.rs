@@ -7285,7 +7285,10 @@ fn layout_node(
                         let through=measure_text(&text[from..end],size).0;
                         layout.nodes.push(LayoutNode{id:*id,rect:Rect{
                             x:x.saturating_add(before),y:y.saturating_add(line as i32*size.line_height()),
-                            width:through.saturating_sub(before),height:size.line_height()},
+                            // Prefix widths round independently. The fragment is
+                            // painted on its own, so reserve its own measured width
+                            // too, rather than clipping a final fractional advance.
+                            width:through.saturating_sub(before).max(measure_text(&text[cursor..end],size).0),height:size.line_height()},
                             kind:LayoutKind::ColouredHeading(*level,style),text_lines:vec![text[cursor..end].to_owned()]});
                         cursor=end;
                     }

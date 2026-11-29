@@ -3409,3 +3409,25 @@ fn explicit_section_jump_discards_old_reader_return_place() {
     r.action(action_id(&section_action(place)));
     assert!(r.app().loaded.as_ref().unwrap().reader_return_place.is_none(),"section choice supersedes the old Page return place");
 }
+
+#[test]
+fn python_numbers_native_section_fits_colour_panel() {
+    let metrics=DisplayMetrics{width:1264,height:1680,pixels_per_inch:300,..kobo_ui::CLARA_BW_METRICS};
+    kobo_text::install(metrics).unwrap();
+    let mut r=AppRunner::with_metrics(Browser::default(),metrics);r.start();r.app_mut().pictures.set_colour(true);
+    let source=std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"),"/../../tools/cobalt-text-preview/corpus/python-introduction/page.html")).unwrap();
+    let mut context=r.context();r.app_mut().show_document(&mut context,&Url::parse("https://docs.python.org/3/tutorial/introduction.html").unwrap(),&source);
+    r.app_mut().view=View::Page;
+    r.app_mut().pictures.set_colour(true);
+    r.action(action_id("page-view"));r.action(action_id("next-page"));
+    r.action(action_id("native-reader"));
+    r.action(action_id("sections"));
+    let (place,_,_)=headings(r.app().loaded.as_ref().unwrap()).into_iter().find(|(_,_,label)|label.contains("Numbers")).unwrap();
+    r.action(action_id(&section_action(place)));
+    for _ in 0..30 {
+        let screen=r.app().screen(&metrics).build();
+        let diagnostics=screen.diagnostics(&metrics,&Chrome::measuring(true));
+        assert!(kobo_web_layout::fits(&screen,&metrics),"{diagnostics:?}\npieces:{:?}",r.app().current_pieces());
+        r.action(action_id("next-page"));
+    }
+}
