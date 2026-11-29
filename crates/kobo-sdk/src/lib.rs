@@ -1793,6 +1793,10 @@ pub struct AppShelf<'a> {
 }
 
 impl AppShelf<'_> {
+    /// Checks quota and card reserve without holding space. Every later write is checked again.
+    pub fn reserve(&mut self,name:impl Into<String>,size:u32){
+        self.request(StoreRequest::ShelfReserve{name:name.into(),size});
+    }
     /// Writes one piece of a blob at `offset`, finishing it when `last`.
     ///
     /// A blob cannot be read until a piece arrives with `last` set. That is
@@ -3154,7 +3158,8 @@ impl<A: KoboApp> AppRunner<A> {
                     self.pending_stores.push_back(match request {
                         StoreRequest::Load { key } => StoreReplyTarget::Load(key.clone()),
                         StoreRequest::Save { key, .. } => StoreReplyTarget::Save(key.clone()),
-                        StoreRequest::ShelfWrite { name, .. }
+                        StoreRequest::ShelfReserve { name, .. }
+                        | StoreRequest::ShelfWrite { name, .. }
                         | StoreRequest::ShelfRead { name, .. }
                         | StoreRequest::ShelfRemove { name } => {
                             StoreReplyTarget::Shelf(name.clone())
