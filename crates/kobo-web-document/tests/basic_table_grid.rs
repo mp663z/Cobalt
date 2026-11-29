@@ -1070,7 +1070,7 @@ fn table_inline_cells_align_top_middle_bottom_inside_row_height() {
 
 #[test]
 fn baseline_table_cells_keep_honest_alignment_fallback() {
-    let html=br"<table><tr><td><div>A</div><div>B</div></td><td>C</td></tr></table>";
+    let html=br"<table><tr><td><table><tr><td>A</td></tr></table></td><td>C</td></tr></table>";
     let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html);
     let style=kobo_web_document::parse_basic_style_tree(&bytes,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
     let (_,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
@@ -1152,4 +1152,16 @@ fn legacy_cell_valign_is_low_priority_and_survives_unrelated_inline_style() {
     let style=kobo_web_document::parse_basic_style_tree(html,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
     let cells:Vec<_>=style.nodes.iter().filter(|n|matches!(n.tag.as_str(),"td"|"th")).map(|n|n.style.vertical_align).collect();
     assert_eq!(cells,vec![VerticalAlign::Bottom,VerticalAlign::Middle,VerticalAlign::Top,VerticalAlign::Middle,VerticalAlign::Baseline]);
+}
+
+#[test]
+fn block_cell_baseline_uses_first_line_in_static_block_flow() {
+    let html=br"<style>body{margin:0}td{vertical-align:baseline;padding:4px;background:#123456}.big{font-size:32px}.small{font-size:16px}.child{margin-top:7px}</style><table><tr><td class=big><div class=child>A</div><div>Second</div></td><td class=small>B</td></tr></table>";
+    let style=kobo_web_document::parse_basic_style_tree(html,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+    let (commands,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
+    assert!(stats.skips.is_empty(),"{:?}",stats.skips);
+    assert!(!stats.approximations.contains_key("table-cell-top-align"));
+    let glyphs:Vec<_>=commands.iter().filter_map(|c|match c{Command::GlyphRun{bounds,..}=>Some(*bounds),_=>None}).collect();
+    assert_eq!(glyphs.len(),3);
+    assert_eq!(glyphs[0].y+glyphs[0].height as i32,glyphs[2].y+glyphs[2].height as i32,"{glyphs:?}");
 }

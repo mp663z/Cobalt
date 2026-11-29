@@ -34,6 +34,24 @@ impl<F: FontProvider> Painter<'_, F> {
         true
     }
 
+    /// Capture a first line only through ordinary static block flow. Nested
+    /// tables/flex/replaced/positioned subtrees need their own baseline rules.
+    fn cell_baseline_stack_admitted(&self, cell:usize)->bool {
+        let mut stack=self.tree.boxes[cell].children.clone();
+        let mut visits=0;
+        while let Some(index)=stack.pop(){
+            visits+=1;
+            if visits>4096{return false;}
+            let node=&self.tree.boxes[index];
+            if !matches!(node.kind,BoxKind::Block|BoxKind::AnonymousBlock|BoxKind::Inline|BoxKind::Text)
+                || node.style.positioned.position!=crate::computed_style::Position::Static
+                || node.style.positioned.float!=crate::computed_style::Float::None
+                || node.style.positioned.hidden {return false;}
+            stack.extend_from_slice(&node.children);
+        }
+        true
+    }
+
     /// Remove only single-child, layout-neutral block wrapper chains. Never
     /// merge sibling blocks or discard their margins, edges or alignment.
     fn table_inline_children(&self, cell: usize) -> Result<Vec<usize>, &'static str> {
@@ -664,10 +682,15 @@ impl<F: FontProvider> Painter<'_, F> {
                 let text_height = if block_cell {
                     // Measure child content without the cell's declared height or decoration.
                     // The row pass owns its background and border, even when content shifts.
+                    let outer_capture=self.cell_baseline_capture.take();
+                    let capture=self.cell_baseline_stack_admitted(cell);
+                    self.cell_baseline_capture=capture.then_some(None);
                     self.table_stack_depth += 1;
                     let height =
                         self.layout_block_contents(cell, cell_x, y, width, &mut ink, _origin, true);
                     self.table_stack_depth -= 1;
+                    baseline=self.cell_baseline_capture.take().flatten().map(|value|value-y);
+                    self.cell_baseline_capture=outer_capture;
                     height - i64::from(cs.padding_top) - i64::from(cs.padding_bottom)
                 } else if children.is_empty() {
                     0

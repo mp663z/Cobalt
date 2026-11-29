@@ -105,6 +105,8 @@ struct Painter<'a, F: FontProvider> {
     /// measurement stays linear in page size instead of multiplying
     /// down nested rows.
     measure_cache: std::collections::HashMap<(usize, u32), i64>,
+    /// Scoped first-line baseline capture for admitted normal-flow cell stacks.
+    cell_baseline_capture: Option<Option<i64>>,
 }
 
 impl<'a, F: FontProvider> Painter<'a, F> {
@@ -558,6 +560,9 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         self.stats.glyph_runs += commands.len() - usize::try_from(chips).unwrap_or(0);
         self.stats.text_blocks_painted += usize::from(!commands.is_empty());
         list.extend(commands);
+        if let (Some(capture),Some(baseline))=(&mut self.cell_baseline_capture,first_baseline) {
+            if capture.is_none(){*capture=Some(top+baseline);}
+        }
         Ok((height,first_baseline))
     }
 
@@ -2913,6 +2918,7 @@ pub fn paint_basic_page_families<F: FontProvider>(
         flex_measure_depth: 0,
         measure_depth_skips: std::collections::HashSet::new(),
         measure_cache: std::collections::HashMap::new(),
+        cell_baseline_capture: None,
     };
     painter.stats.intake_truncated = tree.truncated;
     if tree.generated_pseudo_skips > 0 {
@@ -2986,6 +2992,7 @@ pub fn paint_basic_page(
         flex_measure_depth: 0,
         measure_depth_skips: std::collections::HashSet::new(),
         measure_cache: std::collections::HashMap::new(),
+        cell_baseline_capture: None,
     };
     painter.stats.intake_truncated = tree.truncated;
     if tree.generated_pseudo_skips > 0 {
