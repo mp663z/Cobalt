@@ -801,6 +801,8 @@ fn parse_style_tree_in(
         }
     }
     let sink = parser.finish();
+    let inert_drops = sink.inert_drops.get();
+    let inert_names: Vec<String> = sink.inert_names.borrow().clone();
     diagnostics.dropped_attributes = sink
         .dropped_attributes
         .get()
@@ -808,15 +810,45 @@ fn parse_style_tree_in(
     diagnostics.dropped_text = sink.dropped_text.get();
     diagnostics.retained_inline_sheet_href_bytes = sink.retained_oversize_href_bytes();
     diagnostics.retained_resource_attr_bytes = sink.retained_resource_attr_bytes();
-    if diagnostics.dropped_attributes > 0 {
-        diagnostics.record(style_diagnostics::RefusalReason::DroppedAttributes);
-    }
     if diagnostics.dropped_text {
         diagnostics.record(style_diagnostics::RefusalReason::DroppedText);
     }
-    let dropped = sink.dropped_text.get() || diagnostics.dropped_attributes > 0;
+    let dropped_text_flag = sink.dropped_text.get();
+    let merged_dropped = sink.merged_attributes_dropped.get();
     let quirks = sink.quirks_mode.get();
     let nodes = sink.into_nodes();
+    // Page view only: losing an over-long `data-*` value is inert when no
+    // supplied sheet or inline <style> mentions that attribute name (nothing
+    // in the style/layout pipeline reads data-* values). Every other
+    // attribute loss, count-cap loss or merge loss stays a refusal.
+    let inert_only = page_tables
+        && inert_drops != usize::MAX
+        && merged_dropped == 0
+        && inert_drops > 0
+        && inert_drops == diagnostics.dropped_attributes
+        && inert_names.iter().all(|name| {
+            let needle = name.as_bytes();
+            let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b >= 0x80 || b == b'\\';
+            let hit = |hay: &[u8]| hay.windows(needle.len()).enumerate().any(|(i, w)| {
+                w.eq_ignore_ascii_case(needle)
+                    && (i == 0 || !ident(hay[i - 1]))
+                    && hay.get(i + needle.len()).map_or(true, |&b| !ident(b))
+            });
+            !sheets.iter().any(|sheet| hit(sheet))
+                && !nodes.iter().any(|node| match &node.data {
+                    dom::Data::Text(text) => {
+                        node.parent.is_some_and(|p| matches!(&nodes[p].data, dom::Data::Element { name, .. } if &*name.local == "style")) && hit(text.as_bytes())
+                    }
+                    _ => false,
+                })
+        });
+    if inert_only {
+        diagnostics.dropped_attributes = 0;
+    }
+    if diagnostics.dropped_attributes > 0 {
+        diagnostics.record(style_diagnostics::RefusalReason::DroppedAttributes);
+    }
+    let dropped = dropped_text_flag || diagnostics.dropped_attributes > 0;
     diagnostics.dom_nodes = nodes.len();
     if warnings.contains(&Warning::NotUtf8)
         || std::str::from_utf8(input.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(input)).is_err()

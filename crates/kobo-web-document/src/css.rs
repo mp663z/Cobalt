@@ -1731,6 +1731,31 @@ impl Selector {
         }).collect()
     }
 
+    /// Page-view-only per-element negative filter keys. `subject`: every
+    /// positive key of the rightmost compound (all conjuncts must be present
+    /// on the element). `ancestor`: positive keys of every compound reachable
+    /// from the subject through descendant/child relations only (each must be
+    /// present on SOME ancestor). Wrapper arguments (:not/:is/:has) and
+    /// anything past a sibling relation are excluded. Necessary conditions
+    /// only: a rule failing them cannot match, so skipping it is sound.
+    pub(crate) fn necessary_keys(&self) -> (Vec<PrefilterKey>, Vec<PrefilterKey>) {
+        fn keys(simple: &Simple) -> Vec<PrefilterKey> {
+            let mut out = Vec::new();
+            if let Some(id) = &simple.id { out.push(PrefilterKey::Id(id.clone())); }
+            for class in &simple.classes { out.push(PrefilterKey::Class(class.clone())); }
+            for attr in &simple.attrs { out.push(PrefilterKey::AttrName(attr.name.to_ascii_lowercase())); }
+            if let Some(tag) = &simple.tag { out.push(PrefilterKey::Tag(tag.to_ascii_lowercase())); }
+            out
+        }
+        let subject = self.steps.first().map(|(s, _)| keys(s)).unwrap_or_default();
+        let mut ancestor = Vec::new();
+        for i in 1..self.steps.len() {
+            if !matches!(self.steps[i - 1].1, Relation::Descendant | Relation::Child) { break; }
+            ancestor.extend(keys(&self.steps[i].0));
+        }
+        (subject, ancestor)
+    }
+
     /// Extraction order id > class > attr > tag > universal over the rightmost
     /// compound (conjunctive: any one conjunct is a sound filter). Only used
     /// for ext-entry parses, where every sheet selector is ext grammar, so the

@@ -20,6 +20,12 @@ use std::rc::Rc;
 const MAX_DECLARATIONS_PER_ELEMENT: usize = 256;
 const MAX_RULES: usize = 4096;
 
+/// Test/diagnostic switch for the Page-view per-element negative filter
+/// (default on). Exists only so differential tests can prove the filter
+/// changes no computed style.
+#[doc(hidden)]
+pub static NECESSARY_FILTER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
 /// Ext-entry prefilter candidate keys for one element, normalized EXACTLY as
 /// the matcher compares (css.rs): tag folded ASCII-lowercase, attribute names
 /// folded ASCII-lowercase, class tokens split on the 5 ASCII whitespace chars
@@ -380,6 +386,13 @@ impl StyleTree {
             }
             rules.retain(|rule| !rule.selector.required_compound_keys().iter().any(|key| absent.contains(key)));
         }
+        let use_filter = NECESSARY_FILTER.load(std::sync::atomic::Ordering::Relaxed);
+        // Page-view-only per-element negative filter (see necessary_keys).
+        let necessary: Vec<(Vec<css::PrefilterKey>, Vec<css::PrefilterKey>)> = if page_tables {
+            rules.iter().map(|rule| rule.selector.necessary_keys()).collect()
+        } else {
+            Vec::new()
+        };
         tree.generated_pseudo_skips = pseudo_skips;
         tree.host_sheets_claimed = (!incomplete).then_some(claimed);
         tree.diagnostics.expanded_declarations = rules.len();
@@ -574,6 +587,18 @@ impl StyleTree {
             // skipped, which is the intended ext accounting delta. Bounded
             // allocation: one reused Vec of at most MAX_RULES indices per
             // element; no DOM data retained.
+            let (elem_keys, anc_keys): (std::collections::HashSet<css::PrefilterKey>, std::collections::HashSet<css::PrefilterKey>) = if page_tables {
+                let own = ext_element_keys(nodes, handle).into_iter().collect();
+                let mut anc = std::collections::HashSet::new();
+                let mut up = nodes[handle].parent;
+                while let Some(parent) = up {
+                    anc.extend(ext_element_keys(nodes, parent));
+                    up = nodes[parent].parent;
+                }
+                (own, anc)
+            } else {
+                (Default::default(), Default::default())
+            };
             let candidate_slice: &[u32] = if let Some(prefilter) = &prefilter {
                 candidates.clear();
                 for key in ext_element_keys(nodes, handle)
@@ -592,6 +617,14 @@ impl StyleTree {
             };
             for &candidate_index in candidate_slice {
                 let rule = &rules[candidate_index as usize];
+                if page_tables && use_filter {
+                    let (subject, ancestor) = &necessary[candidate_index as usize];
+                    if !subject.iter().all(|key| elem_keys.contains(key))
+                        || !ancestor.iter().all(|key| anc_keys.contains(key))
+                    {
+                        continue;
+                    }
+                }
                 // Pseudo rules never select an element here; they are charged exactly
                 // once, in the pseudo pass below.
                 if rule.selector.pseudo != crate::css::Pseudo::None {
@@ -689,6 +722,14 @@ impl StyleTree {
             let mut pseudo_bad = false;
             for &candidate_index in candidate_slice {
                 let rule = &rules[candidate_index as usize];
+                if page_tables && use_filter {
+                    let (subject, ancestor) = &necessary[candidate_index as usize];
+                    if !subject.iter().all(|key| elem_keys.contains(key))
+                        || !ancestor.iter().all(|key| anc_keys.contains(key))
+                    {
+                        continue;
+                    }
+                }
                 if rule.selector.pseudo == crate::css::Pseudo::None {
                     continue;
                 }

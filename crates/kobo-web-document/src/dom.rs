@@ -88,6 +88,10 @@ pub struct Sink {
     max_text_bytes: usize,
     pub(crate) errors: Cell<usize>,
     pub(crate) dropped_attributes: Cell<usize>,
+    /// Drops caused ONLY by an over-long value on a `data-*` attribute with
+    /// attribute-count room left: (count, distinct lowercase names, bounded).
+    pub(crate) inert_drops: Cell<usize>,
+    pub(crate) inert_names: RefCell<Vec<String>>,
     pub(crate) dropped_text: Cell<bool>,
     pub(crate) merged_attributes_dropped: Cell<usize>,
     pub(crate) attr_namespace_discarded: Cell<bool>,
@@ -110,6 +114,8 @@ impl Sink {
             max_text_bytes,
             errors: Cell::new(0),
             dropped_attributes: Cell::new(0),
+            inert_drops: Cell::new(0),
+            inert_names: RefCell::new(Vec::new()),
             dropped_text: Cell::new(false),
             merged_attributes_dropped: Cell::new(0),
             attr_namespace_discarded: Cell::new(false),
@@ -307,6 +313,21 @@ impl Sink {
                         attribute.value.len(),
                         existing.len() >= MAX_ATTRIBUTES,
                     ));
+                }
+                if existing.len() < MAX_ATTRIBUTES
+                    && tag != "(merge)"
+                    && attribute.name.local.len() > 5
+                    && attribute.name.local.as_bytes()[..5].eq_ignore_ascii_case(b"data-")
+                {
+                    self.inert_drops.set(self.inert_drops.get().saturating_add(1));
+                    let mut names = self.inert_names.borrow_mut();
+                    let lower = (&*attribute.name.local).to_ascii_lowercase();
+                    if !names.contains(&lower) && names.len() < 64 {
+                        names.push(lower);
+                    } else if !names.contains(&lower) {
+                        // Name list full: poison so the loss is never inert.
+                        self.inert_drops.set(usize::MAX);
+                    }
                 }
                 losses.set(losses.get().saturating_add(1));
                 continue;
