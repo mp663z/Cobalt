@@ -1,0 +1,210 @@
+
+running 1 test
+test css_stage_tests::links_forms_images_and_parse_loss_refuse_and_the_semantic_page_survives ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.63s
+
+
+running 1 test
+test forms::tests::empty_name_and_repeated_names_keep_form_order ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::form_space_and_tilde_are_distinct_from_address_search_encoding ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::get_form_keeps_controls_in_disabled_neutral_wrappers ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::get_form_never_serializes_a_disabled_optgroup_default ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::get_form_serializes_first_legend_exception_but_not_disabled_group ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::get_replaces_existing_query_and_encodes_unicode_and_successful_controls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::oversized_get_is_refused_rather_than_truncated ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::post_and_unsupported_encodings_never_make_get_urls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::readonly_text_has_visible_state_and_no_edit_action ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test forms::tests::wpt_urlencoded_utf8_string_entries ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test image_supply_tests::good_bodies_are_kept_by_authored_src_and_unsupported_formats_are_refused_per_image ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.19s
+
+
+running 1 test
+test image_tests::unsupported_response_formats_are_refused_on_grey_and_colour_paths ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.49s
+
+
+running 1 test
+test page_view::tests::native_jpeg_variants_decode_and_malformed_payload_falls_back ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.41s
+
+
+running 1 test
+test tests::choices_only_accept_the_current_options_page ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.29s
+
+
+running 1 test
+test tests::colour_arrivals_default_to_rgb_page_but_bw_and_forms_keep_reader ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.63s
+
+
+running 1 test
+test tests::colour_native_form_page_keeps_authored_prose_rgb_and_controls ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.39s
+
+
+running 1 test
+test tests::delayed_sheet_keeps_form_editor_and_updates_only_page_preview ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.73s
+
+
+running 1 test
+test tests::display_reflow_keeps_selected_zoom_and_source_reading_place ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 6.96s
+
+
+running 1 test
+test tests::form_control_screen_fits_on_three_profiles_and_sizes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 1.43s
+
+
+running 1 test
+test tests::form_controls_edit_and_keep_their_values_across_the_view ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.24s
+
+
+running 1 test
+test tests::form_lists_page_and_only_visible_controls_can_change ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.35s
+
+
+running 1 test
+test tests::form_text_save_preserves_spaces_and_can_clear_a_value ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.23s
+
+
+running 1 test
+test tests::get_form_submits_current_values_and_waits_for_the_result ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.23s
+
+
+running 1 test
+test tests::late_native_text_colour_preserves_edited_form_and_semantic_place ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.35s
+
+
+running 1 test
+test tests::library_page_turn_and_selection_only_touch_visible_rows ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.40s
+
+
+running 1 test
+test tests::live_sheets_history_restores_selected_zoom_after_supply ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 1.61s
+
+
+running 1 test
+test tests::native_inline_code_colours_and_mono_survive_links_form_and_paint ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.36s
+
+
+running 1 test
+test tests::native_pre_rgb_retains_spaces_blank_line_and_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.36s
+
+
+running 1 test
+test tests::native_quote_rgb_preserves_gutters_links_and_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.37s
+
+
+running 1 test
+test tests::native_table_rgb_keeps_header_grid_links_and_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.38s
+
+
+running 1 test
+test tests::painted_form_list_is_bounded_and_returns_with_current_values ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.73s
+
+
+running 1 test
+test tests::painted_forms_offer_native_controls_without_discarding_authored_page ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.79s
+
+
+running 1 test
+test tests::painted_page_journey_keeps_native_reader_and_scoped_links ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 4.24s
+
+
+running 1 test
+test tests::post_review_does_not_send_and_cancel_returns_to_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.23s
+

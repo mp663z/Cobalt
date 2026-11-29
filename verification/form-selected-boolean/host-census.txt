@@ -1,0 +1,16 @@
+PartialStats {
+    skips: {},
+    approximations: {
+        "border-side": 24,
+        "inline-background": 1,
+        "margin-collapse-adjacent": 2,
+    },
+    blocks_painted: 31,
+    text_blocks_painted: 20,
+    glyph_runs: 27,
+    fills: 25,
+    output_truncated: false,
+    intake_truncated: false,
+}
+background_bitmaps=0
+pages=2

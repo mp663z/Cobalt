@@ -1,0 +1,204 @@
+   Compiling kobo-web-document v0.1.0 (/home/sandbox/cb/measure-basic/crates/kobo-web-document)
+warning: unused attribute
+    --> crates/kobo-web-document/src/box_tree.rs:2718:5
+     |
+2718 |     #[must_use]
+     |     ^^^^^^^^^^^ help: remove this attribute
+     |
+note: attribute also specified here
+    --> crates/kobo-web-document/src/box_tree.rs:2713:5
+     |
+2713 |     #[must_use]
+     |     ^^^^^^^^^^^
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: `#[warn(unused_attributes)]` on by default
+
+error[E0308]: mismatched types
+    --> crates/kobo-web-document/src/basic_page.rs:3256:32
+     |
+3256 |     let text=String::from_utf8(normalized).unwrap();
+     |              ----------------- ^^^^^^^^^^ expected `Vec<u8>`, found `(Vec<u8>, PrefilterStats)`
+     |              |
+     |              arguments to this function are incorrect
+     |
+     = note: expected struct `Vec<u8>`
+                 found tuple `(Vec<u8>, PrefilterStats)`
+note: associated function defined here
+    --> /rustc/4eb161250e340c8f48f66e2b929ef4a5bed7c181/library/alloc/src/string.rs:576:12
+
+warning: variable does not need to be mutable
+   --> crates/kobo-web-document/src/basic_page.rs:204:13
+    |
+204 |         let mut margin = |s: &mut Self, m: Margin| -> Option<i64> {
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` on by default
+
+warning: unused variable: `node`
+    --> crates/kobo-web-document/src/basic_page.rs:1104:13
+     |
+1104 |         let node = &self.tree.boxes[index];
+     |             ^^^^ help: if this is intentional, prefix it with an underscore: `_node`
+     |
+     = note: `#[warn(unused_variables)]` on by default
+
+warning: variable does not need to be mutable
+   --> crates/kobo-web-document/src/basic_page.rs:744:25
+    |
+744 |                     let mut measurable = true;
+    |                         ----^^^^^^^^^^
+    |                         |
+    |                         help: remove this `mut`
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9635:65
+     |
+9635 |                 .matches_checked_scoped_budget(&n, id(&n, "s"), &mut EXT_FUEL, None, None),
+     |                                                                 ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: `#[warn(const_item_mutation)]` on by default
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9889:55
+     |
+9889 |                 .matches_checked_scoped_budget(&n, s, &mut EXT_FUEL, None, None),
+     |                                                       ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9895:55
+     |
+9895 |                 .matches_checked_scoped_budget(&n, s, &mut EXT_FUEL, None, None),
+     |                                                       ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9901:55
+     |
+9901 |                 .matches_checked_scoped_budget(&n, s, &mut EXT_FUEL, None, None),
+     |                                                       ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9907:55
+     |
+9907 |                 .matches_checked_scoped_budget(&n, s, &mut EXT_FUEL, None, None),
+     |                                                       ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10072:17
+      |
+10072 |                 &mut EXT_FUEL,
+      |                 ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10081:55
+      |
+10081 |                 .matches_checked_scoped_budget(&n, h, &mut EXT_FUEL, None, None),
+      |                                                       ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10097:55
+      |
+10097 |                 .matches_checked_scoped_budget(&n, h, &mut EXT_FUEL, None, None),
+      |                                                       ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10216:21
+      |
+10216 |                     &mut EXT_FUEL,
+      |                     ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10226:55
+      |
+10226 |                 .matches_checked_scoped_budget(&n, h, &mut EXT_FUEL, None, None),
+      |                                                       ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `i`
+    --> crates/kobo-web-document/src/style_tree.rs:7306:14
+     |
+7306 |         let (i, n) = t
+     |              ^ help: if this is intentional, prefix it with an underscore: `_i`
+
+For more information about this error, try `rustc --explain E0308`.
+warning: `kobo-web-document` (lib test) generated 15 warnings
+error: could not compile `kobo-web-document` (lib test) due to 1 previous error; 15 warnings emitted

@@ -2731,6 +2731,34 @@ fn skip_close(input: &[u8], close: usize) -> usize {
     (i + 1).min(input.len())
 }
 
+/// Attribute presence, including HTML boolean/empty/unquoted forms.
+/// Walk complete values so attribute-looking text inside quotes is data.
+fn has_html_attribute(tag: &[u8], wanted: &[u8]) -> bool {
+    let mut i=1;
+    while i<tag.len() && !tag[i].is_ascii_whitespace() && tag[i]!=b'>' {i+=1;}
+    while i<tag.len() {
+        while i<tag.len() && (tag[i].is_ascii_whitespace() || tag[i]==b'/') {i+=1;}
+        if i==tag.len() || tag[i]==b'>' {break;}
+        let start=i;
+        while i<tag.len() && !tag[i].is_ascii_whitespace() && !matches!(tag[i],b'='|b'>'|b'/') {i+=1;}
+        let found=tag[start..i].eq_ignore_ascii_case(wanted);
+        while i<tag.len() && tag[i].is_ascii_whitespace() {i+=1;}
+        if i<tag.len() && tag[i]==b'=' {
+            i+=1;
+            while i<tag.len() && tag[i].is_ascii_whitespace() {i+=1;}
+            if i<tag.len() && matches!(tag[i],b'\''|b'"') {
+                let quote=tag[i];i+=1;
+                while i<tag.len() && tag[i]!=quote {i+=1;}
+                if i<tag.len(){i+=1;}
+            } else {
+                while i<tag.len() && !tag[i].is_ascii_whitespace() && tag[i]!=b'>' {i+=1;}
+            }
+        } else if start==i {i+=1;}
+        if found{return true;}
+    }
+    false
+}
+
 /// Text of the selected (else first) <option> in a <select> body's
 /// bytes. Option text runs to the next <option/<optgroup/</select.
 fn selected_option_text(inner: &[u8]) -> Option<Vec<u8>> {
@@ -2757,7 +2785,7 @@ fn selected_option_text(inner: &[u8]) -> Option<Vec<u8>> {
                 j += 1;
             }
             let tag = &inner[i..j.min(inner.len())];
-            let selected = extract_attr(tag, b"selected").is_some();
+            let selected = has_html_attribute(tag, b"selected");
             // text until next <option, <optgroup or end
             let mut k = j + 1;
             while k < inner.len() {
@@ -3205,4 +3233,27 @@ mod media_eval_tests {
         assert_eq!(media_dropped, 1);
         assert!(kept >= 2);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn selected_option_boolean_presence_is_quote_aware() {
+    for attr in ["selected", "selected=selected", "selected=''", "selected=\"\"", "SeLeCtEd = 'false'"] {
+        let html=format!("<option>Small</option><option value='large' {attr}>Large</option>");
+        assert_eq!(selected_option_text(html.as_bytes()),Some(b"Large".to_vec()),"{attr}");
+    }
+    for attr in ["data-selected", "selectedness", "title=' selected'", "title=\" selected=1\"", "value='x selected y'"] {
+        let html=format!("<option {attr}>Small</option><option selected>Large</option>");
+        assert_eq!(selected_option_text(html.as_bytes()),Some(b"Large".to_vec()),"{attr}");
+    }
+    assert_eq!(selected_option_text(b"<option>Small</option><option>Large</option>"),Some(b"Small".to_vec()));
+}
+
+#[cfg(test)]
+#[test]
+fn normalized_select_uses_boolean_selected_not_first_option() {
+    let (normalized,_,_)=normalize_for_basic_full(b"<label>Size</label><select><option>Small</option><option selected>Large</option></select>");
+    let text=String::from_utf8(normalized).unwrap();
+    assert!(text.contains("Large"),"{text}");
+    assert!(!text.contains("Small"),"{text}");
 }
