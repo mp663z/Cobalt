@@ -12,3 +12,8 @@ Inspected host.png: inline small text aligns with nested first row, not second;
 cell and nested table decoration remain fixed. HN host pixels/census unchanged
 30background4border30minwidth4topalign,30bitmaps4pages,skips{},no truncation.
 Local z ARM6123980B,+736fromf073878f. No profile/device/performance claim.
+
+Follow-up at1830bcf6: all153shared integrations pass1039tests,15ignored.
+Fullbrowser318pass9ignored in split exact runs. Live actual-app HN Page route
+passed with90sdiagnosticcallback; inspected app-hn.png/app-hn-second.png for
+arrows/readable rows/1of4to2of4 navigation. Not device/defaultlatencyproof.
