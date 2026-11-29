@@ -1,0 +1,8 @@
+
+running 1 test
+style diagnostics StyleDiagnostics { first: Some(DroppedAttributes), counts: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 97, 231, 4, 914, 0, 1, 0, 0, 0, 3297, 0], input_bytes: 1266204, dom_nodes: 18787, retained_nodes: 10412, dropped_attributes: 1, dropped_text: false, retained_inline_sheet_href_bytes: 0, retained_resource_attr_bytes: 0, expanded_declarations: 2256, match_attempts: 4000001 }
+audit stats PartialStats { skips: {"no-runs": 3, "text-layout-bounded": 15, "visibility-hidden": 4}, approximations: {"abs-auto-to-origin": 3, "border-side": 150, "flex-as-block": 1, "flex-row-basic": 19, "flex-row-empty-child-skipped": 2, "flex-row-equal-fallback": 2, "flex-row-inline-grow": 1, "flex-row-item-centered": 10, "flex-row-natural-width": 9, "flex-row-nested-share": 1, "flex-row-shrunk": 8, "flex-row-stretch-height": 1, "font-family-sans": 531, "inline-block-as-block": 67, "inline-vertical-align-unmodelled": 12, "line-height-length-rounded": 24, "line-height-rounded": 14, "margin-collapse-adjacent": 86, "margin-zeroed": 199, "padding-unrepresentable-zeroed": 29, "positioned-basic": 4, "relative-as-static": 31, "relative-offset-applied": 2}, blocks_painted: 662, text_blocks_painted: 383, glyph_runs: 3951, fills: 196, output_truncated: false, intake_truncated: true } fallback=true
+test image_supply_tests::audit_local_realpage_painter_census ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 25.86s
+
