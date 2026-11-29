@@ -1,0 +1,14 @@
+
+running 1 test
+python-controlflow: 44 native pages checked
+python-datastructures: 31 native pages checked
+python-errors: 28 native pages checked
+python-modules: 26 native pages checked
+rust-functions: 13 native pages checked
+rust-guessing: 44 native pages checked
+rust-installation: 6 native pages checked
+rust-variables: 10 native pages checked
+test tests::native_docs_colour_chapter_pages_fit_panel ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 334 filtered out; finished in 40.69s
+

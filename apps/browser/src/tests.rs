@@ -3457,3 +3457,25 @@ fn native_quote_and_table_colour_fragments_fit_real_font() {
         }
     }
 }
+
+#[test]
+fn native_docs_colour_chapter_pages_fit_panel() {
+    let metrics=DisplayMetrics{width:1264,height:1680,pixels_per_inch:300,..kobo_ui::CLARA_BW_METRICS};
+    kobo_text::install(metrics).unwrap();
+    for chapter in ["python-controlflow","python-datastructures","python-errors","python-modules","rust-functions","rust-guessing","rust-installation","rust-variables"] {
+        let source=std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/cobalt-text-preview/corpus").join(chapter).join("page.html")).unwrap();
+        let mut r=AppRunner::with_metrics(Browser::default(),metrics);r.start();r.app_mut().pictures.set_colour(true);
+        let mut context=r.context();r.app_mut().show_document(&mut context,&Url::parse("https://docs.invalid/chapter").unwrap(),&source);
+        r.app_mut().view=View::Page;r.action(action_id("native-reader"));
+        let mut reached_end=false;
+        for _ in 0..100 {
+            let screen=r.app().screen(&metrics).build();
+            assert!(kobo_web_layout::fits(&screen,&metrics),"{chapter} page{} {:?}",r.app().loaded.as_ref().unwrap().page,screen.diagnostics(&metrics,&Chrome::measuring(true)).issues);
+            let last=r.app().loaded.as_ref().unwrap().page;r.action(action_id("next-page"));
+            if r.app().loaded.as_ref().unwrap().page==last{
+                reached_end=true;println!("{chapter}: {} native pages checked",last+1);break;
+            }
+        }
+        assert!(reached_end,"{chapter} exceeded bounded test page walk");
+    }
+}
