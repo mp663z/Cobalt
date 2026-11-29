@@ -24,3 +24,10 @@ Browser tests: 303 passed + three separately run long tests passed = 306 passed,
 8 ignored. The three split tests are library fit, painted touch at every zoom,
 and painted history buttons. Logs included. Standard ARM 6,716,420 bytes exceeds
 old limit; opt-level=z 5,823,404 bytes fits, global profile unchanged. See BUDGETS.
+
+Optional CJK shelf path also passes in the actual app simulator with direct font
+file loading disabled via a deliberately nonexistent path. Private shelf cjk.ttf
+is read in chunks; inspected Japanese/Chinese glyphs, Latin and headphones render.
+Evidence optional-cjk.png/json and cjk-shelf-result.json. The reproduction script
+uses the separately distributed optional font under /tmp/font-budget, not an
+embedded font. Device provisioning/execution remains unverified.
