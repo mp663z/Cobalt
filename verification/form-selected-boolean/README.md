@@ -13,3 +13,6 @@ passed at normal callback budget: authored preview now Large, native controls
 Large, text edit saved as paperq. Inspected app-authored.png/app-edited.png and
 host.png. Host census attached, no complete browser/device claim.
 Local z ARM6125924B,+1040vs0dcb8a23, global profile unchanged.
+
+Full followup at56208072:153shared integration suites1042pass15ignored;
+browser327tests318pass9ignored.458unitpass3ignored already above.
