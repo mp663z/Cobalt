@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use kobo_web_document::{
     basic_page::{normalize_for_basic, paint_basic_page},
     bg_image::{self, Bitmap, Dim, Pos, Size},
+    bg_requests,
     box_tree::BoxTree,
     css_text_page::FontProvider,
     display_list::{Command, DisplayList, Rgb},
@@ -67,7 +68,7 @@ fn a_url_background_paints_one_image_command_with_authored_case_and_placement() 
          background-size:20px 10px;background-position:right top;background-repeat:no-repeat\"></div>",
     );
     assert_eq!(images(&commands), 1);
-    let requests = bg_image::requests(&tree, &commands);
+    let requests = bg_requests::requests(&tree, &commands);
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].url, "Img/Pic.PNG");
     assert_eq!(requests[0].area, (100, 40));
@@ -75,7 +76,7 @@ fn a_url_background_paints_one_image_command_with_authored_case_and_placement() 
     assert_eq!(spec.size, Size::Explicit(Dim::Px(20), Dim::Px(10)));
     assert_eq!((spec.x, spec.y), (Pos::Percent(100), Pos::Percent(0)));
     assert!(!spec.repeat_x && !spec.repeat_y);
-    assert_eq!(bg_image::sources(&tree), vec!["Img/Pic.PNG"]);
+    assert_eq!(bg_requests::sources(&tree), vec!["Img/Pic.PNG"]);
     assert_eq!(requests[0].tile((40, 20)), Some((20, 10)));
 }
 
@@ -106,7 +107,7 @@ fn data_urls_keep_their_commas_and_case() {
     );
     assert_eq!(images(&commands), 1);
     assert_eq!(
-        bg_image::sources(&tree),
+        bg_requests::sources(&tree),
         vec!["data:image/svg+xml;base64,PHN2Zz4=,AbC"]
     );
 }
@@ -133,7 +134,7 @@ fn unsupported_image_values_still_paint_no_image() {
             "<div style=\"height:10px;background-image:{value}\"></div>"
         ));
         assert_eq!(images(&commands), 0, "{value}");
-        assert!(bg_image::sources(&tree).is_empty(), "{value}");
+        assert!(bg_requests::sources(&tree).is_empty(), "{value}");
     }
 }
 
@@ -143,7 +144,7 @@ fn position_and_repeat_forms_parse_like_css() {
         let (tree, commands) = page(&format!(
             "<div style=\"height:10px;background-image:url(a.png);{declarations}\"></div>"
         ));
-        bg_image::requests(&tree, &commands)[0].spec
+        bg_requests::requests(&tree, &commands)[0].spec
     };
     let s = spec_of("background-position:center");
     assert_eq!((s.x, s.y), (Pos::Percent(50), Pos::Percent(50)));
@@ -188,7 +189,7 @@ fn a_supplied_bitmap_paints_pixels_and_without_one_the_page_is_unchanged() {
     );
     let list = rebuild(&commands);
     let plain = list.rasterize(200, 100, Rgb(255, 255, 255)).unwrap();
-    let request = &bg_image::requests(&tree, &commands)[0];
+    let request = &bg_requests::requests(&tree, &commands)[0];
     let red = Bitmap {
         width: 2,
         height: 2,

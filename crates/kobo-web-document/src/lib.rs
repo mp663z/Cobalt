@@ -19,6 +19,7 @@ pub const DEVICE_PX_PER_CSS_PX: u32 = 1;
 
 pub mod basic_page;
 pub mod bg_image;
+pub mod bg_requests;
 pub mod basic_text;
 mod basic_text_paint;
 mod basic_bidi;
