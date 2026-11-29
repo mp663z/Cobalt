@@ -3252,7 +3252,7 @@ fn selected_option_boolean_presence_is_quote_aware() {
 #[cfg(test)]
 #[test]
 fn normalized_select_uses_boolean_selected_not_first_option() {
-    let (normalized,_,_)=normalize_for_basic_full(b"<label>Size</label><select><option>Small</option><option selected>Large</option></select>");
+    let ((normalized,_),_,_)=normalize_for_basic_full(b"<label>Size</label><select><option>Small</option><option selected>Large</option></select>");
     let text=String::from_utf8(normalized).unwrap();
     assert!(text.contains("Large"),"{text}");
     assert!(!text.contains("Small"),"{text}");
