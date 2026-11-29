@@ -4475,9 +4475,13 @@ mod background_image_none_tests {
         let tree = parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT);
         assert!(!tree.unsupported);
         assert_eq!(tree.bg_urls, vec!["x".to_owned()]);
+        // url plus layers that paint nothing is supported too.
+        let html = "<!doctype html><p style='background-image:none,url(x)'>ab</p>";
+        assert!(!parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT).unsupported);
         for image in [
             "linear-gradient(red,blue)",
-            "none,url(x)",
+            "url(x),url(y)",
+            "linear-gradient(red,blue),url(x)",
             "inherit",
             "var(--image)",
         ] {
