@@ -1333,6 +1333,10 @@ impl Browser {
             .into_iter()
             .find(|(place, _, _)| action_id(&section_action(*place)) == action);
         if let Some((place, _, _)) = selected {
+            // Selecting a native section intentionally changes layout mode.
+            // Merely opening/cancelling its list must keep the painted place.
+            if let Some(loaded)=self.loaded.as_mut(){loaded.painted=None;loaded.paint_requested=false;}
+            context.drop_picture(page_mode::HANDLE);
             if let Some(page) = self.place_page(context, place) {
                 self.view = View::Page;
                 self.turn_to(context, page);
@@ -2312,10 +2316,6 @@ impl KoboApp for Browser {
         } else if action == action_id("links") {
             self.view = View::Links(0);
         } else if action == action_id("sections") {
-            if let Some(loaded) = self.loaded.as_mut() {
-                loaded.painted = None;
-            }
-            context.drop_picture(page_mode::HANDLE);
             self.view = View::Sections(0);
         } else if self.page_mode_action(context, action) {
             // The view switch owns its cursor and retains the native reader.

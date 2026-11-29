@@ -3365,3 +3365,22 @@ fn page_reader_page_restores_same_document_place_not_new_navigation() {
     r.action(action_id("page-view"));
     assert_eq!(r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position(),0);
 }
+
+#[test]
+fn cancelling_sections_keeps_painted_page_and_scroll() {
+    let mut r=runner(TextScale::Default);
+    r.action(link_to(&r,"Notes on reading"));r.action(action_id("page-view"));
+    r.action(ActionId(page_mode::SCROLL_BASE.0+150));
+    let top=r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position();
+    assert!(top>0);
+    for action in ["return","back"] {
+        r.action(action_id("sections"));assert!(matches!(r.app().view,View::Sections(_)));
+        r.action(action_id(action));
+        assert_eq!(r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position(),top);
+    }
+    r.action(action_id("sections"));
+    let place=headings(r.app().loaded.as_ref().unwrap())[0].0;
+    r.action(action_id(&section_action(place)));
+    assert!(r.app().loaded.as_ref().unwrap().painted.is_none());
+    assert!(!r.app().loaded.as_ref().unwrap().paint_requested);
+}
