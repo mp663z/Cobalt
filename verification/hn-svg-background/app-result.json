@@ -1,0 +1,9 @@
+{
+  "app": "browser",
+  "launched": true,
+  "status": "pass",
+  "route": "/tmp/real-audit-4dgawfnd/route.kobo",
+  "exit_code": 0,
+  "url": "https://news.ycombinator.com/",
+  "source_sha": "70eb4e2afeb87e0baf28cd9ec29a93c2fb6219c4"
+}

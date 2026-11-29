@@ -1,0 +1,204 @@
+{
+  "app": "browser",
+  "fonts": [
+    {
+      "role": "interface",
+      "source": "AtkinsonHyperlegible-Regular.ttf"
+    },
+    {
+      "role": "display-title",
+      "source": "AtkinsonHyperlegible-Bold.ttf"
+    },
+    {
+      "role": "display-heading",
+      "source": "AtkinsonHyperlegible-Bold.ttf"
+    },
+    {
+      "role": "display-bold",
+      "source": "AtkinsonHyperlegible-Bold.ttf"
+    },
+    {
+      "role": "reading",
+      "source": "AtkinsonHyperlegible-Regular.ttf"
+    },
+    {
+      "role": "mono",
+      "source": "DejaVuSansMono.ttf"
+    }
+  ],
+  "frame": {
+    "colourAppearance": "renderer RGB; physical panel appearance uncalibrated",
+    "format": "rgb24",
+    "sha256": "e3a42c8c3bbed1289a8031f2bd91c85298c3b3f7748cde1bee2f950225b43424",
+    "view": "ideal"
+  },
+  "interfaceScalePercent": 100,
+  "mode": "single-app",
+  "orientation": "portrait",
+  "paints": "13",
+  "publisherFontHandle": null,
+  "readingScalePercent": 100,
+  "runtimeVersion": "0.3.25",
+  "schema": "cobalt.simulator-capture",
+  "simulation": {
+    "appStore": {
+      "mode": "catalog-preview",
+      "signedTransactions": false
+    },
+    "backends": [
+      "network",
+      "battery-read",
+      "frontlight-control",
+      "wifi-control",
+      "library",
+      "cover-sensor"
+    ],
+    "boardFixture": {
+      "firmwarePayloadIncluded": false,
+      "fixtureWifiInterface": null,
+      "interfaceMeasured": false,
+      "origin": "Cobalt profile-derived test fixture",
+      "pinnedIdentitySha256": null,
+      "profile": "libra-colour-390"
+    },
+    "clock": {
+      "date": "2026-11-29",
+      "mode": "real",
+      "monotonicMillis": "42540",
+      "unixMillis": "1795916679498",
+      "utcOffsetMinutes": 0
+    },
+    "dirtyPixelsSinceClean": 5283911,
+    "hardware": {
+      "batteryPercent": 72,
+      "charging": false,
+      "coverClosed": false,
+      "frontlightAppearanceCalibrated": false,
+      "frontlightPercent": 20,
+      "orientation": "portrait",
+      "orientationControl": "display-composition"
+    },
+    "hardwareFacts": {
+      "pageKeys": true,
+      "wifiBands": "2.4 and 5 GHz"
+    },
+    "input": {
+      "forwardKey": 194,
+      "needsResynchronization": false,
+      "quiescent": true,
+      "rawEvents": "49",
+      "source": "synthetic evdev replay"
+    },
+    "lifecycle": "foreground",
+    "navigation": {
+      "app": "browser",
+      "hosted": [],
+      "mode": "single-app",
+      "processId": null
+    },
+    "nextShellFault": null,
+    "observation": null,
+    "panel": {
+      "completed": "24",
+      "contentsKnown": true,
+      "dueAtFixtureMillis": null,
+      "failures": "0",
+      "finishedAtMillis": "26801",
+      "fixtureClockMillis": "0",
+      "mode": "automatic",
+      "queued": false,
+      "status": "idle",
+      "submissionMarker": null,
+      "submitted": "24",
+      "submittedAtMillis": "26765",
+      "syntheticDelayMillis": "0",
+      "timing": "host control observations; not hardware calibration",
+      "visibleFrame": "last confirmed completion with approximate residue"
+    },
+    "panelApproximation": true,
+    "power": null,
+    "profile": {
+      "colourPanel": true,
+      "height": 1680,
+      "id": "libra-colour-390",
+      "model": "Kobo Libra Colour",
+      "pixelsPerInch": 300,
+      "rotation": 1,
+      "touch": {
+        "name": "Elan Touchscreen",
+        "xMax": 1680,
+        "xMin": 0,
+        "yMax": 1264,
+        "yMin": 0
+      },
+      "width": 1264
+    },
+    "refreshCount": 24,
+    "scenario": "normal",
+    "touch": {
+      "display": {
+        "x": 632,
+        "y": 756
+      },
+      "raw": {
+        "x": 924,
+        "y": 633
+      }
+    },
+    "transition": {
+      "dirty": 5283911,
+      "full": false,
+      "refresh": 24,
+      "region": {
+        "height": 1392,
+        "width": 1168,
+        "x": 48,
+        "y": 120
+      },
+      "regions": [
+        {
+          "region": {
+            "height": 1272,
+            "width": 1168,
+            "x": 48,
+            "y": 120
+          },
+          "waveform": "COLOUR"
+        },
+        {
+          "region": {
+            "height": 32,
+            "width": 24,
+            "x": 96,
+            "y": 1480
+          },
+          "waveform": "GL16"
+        },
+        {
+          "region": {
+            "height": 32,
+            "width": 80,
+            "x": 592,
+            "y": 1480
+          },
+          "waveform": "GL16"
+        }
+      ],
+      "waveform": "COLOUR"
+    },
+    "wifi": {
+      "bands": "2.4 and 5 GHz",
+      "connected": null,
+      "enabled": true,
+      "fault": "none"
+    }
+  },
+  "source": {
+    "binarySha256": "cb602ad65010e3cebacca2e816e25062c8cc9874952d8102bfe3636c9106442a",
+    "dirty": true,
+    "fixture": null,
+    "requestedSeed": null,
+    "revision": "70eb4e2afeb87e0baf28cd9ec29a93c2fb6219c4"
+  },
+  "version": 1
+}
