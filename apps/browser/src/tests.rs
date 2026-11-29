@@ -3337,3 +3337,31 @@ fn form_editor_discloses_original_page_previews_at_all_text_sizes() {
         assert!(debug.contains("Current values here. Page view keeps original previews."));
     }
 }
+
+#[test]
+fn page_reader_page_restores_same_document_place_not_new_navigation() {
+    let mut r=runner(TextScale::Default);
+    let html=format!("<h1>Long article</h1>{}","<p>Reading a long article with many paragraphs and stable page places.</p>".repeat(150));
+    let mut context=r.context();r.app_mut().show_document(&mut context,&Url::parse("https://long.invalid/").unwrap(),html.as_bytes());
+    r.app_mut().view=View::Page;
+    r.action(action_id("page-view"));
+    r.action(action_id("next-page"));
+    let top=r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position();
+    assert!(top>0);
+    r.action(action_id("native-reader"));
+    assert!(r.app().loaded.as_ref().unwrap().painted.is_none());
+    // Entering Reader twice must not erase the saved Page place.
+    r.action(action_id("native-reader"));
+    r.action(action_id("page-view"));
+    assert_eq!(r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position(),top);
+    r.action(action_id("page-view"));
+    assert_eq!(r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position(),top);
+    r.action(ActionId(page_mode::SCROLL_BASE.0+125));
+    let continuous=r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position();
+    assert!(continuous>top);
+    r.action(action_id("native-reader"));r.action(action_id("page-view"));
+    assert_eq!(r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position(),continuous);
+    let mut context=r.context();r.app_mut().show_document(&mut context,&Url::parse("https://new.invalid/").unwrap(),b"<p>New page</p>");
+    r.action(action_id("page-view"));
+    assert_eq!(r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position(),0);
+}

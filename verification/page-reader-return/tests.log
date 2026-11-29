@@ -1,0 +1,54 @@
+
+running 1 test
+test image_supply_tests::switching_automatic_page_to_native_reader_starts_visible_picture_work ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 0.45s
+
+
+running 1 test
+test tests::delayed_sheet_keeps_form_editor_and_updates_only_page_preview ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 0.73s
+
+
+running 1 test
+test tests::native_reader_retires_stored_scroll_offsets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 2.35s
+
+
+running 1 test
+test tests::painted_fragment_link_uses_native_anchor_offsets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 1.90s
+
+
+running 1 test
+test tests::painted_page_journey_keeps_native_reader_and_scoped_links ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 4.24s
+
+
+running 1 test
+test tests::painted_scroll_is_a_real_offset_clamped_to_content_and_keeps_links ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 3.93s
+
+
+running 1 test
+test tests::scroll_place_returns_on_back_and_only_visible_scrolled_links_open ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 6.17s
+
+
+running 1 test
+test tests::zoom_anchor_is_a_source_byte_not_a_reflowed_line_number ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 11.73s
+
+
+running 1 test
+test tests::page_reader_page_restores_same_document_place_not_new_navigation ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 328 filtered out; finished in 9.46s
+

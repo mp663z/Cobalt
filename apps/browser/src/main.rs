@@ -89,6 +89,7 @@ struct Loaded {
     linked_images: page_images::External,
     styling_limited: bool,
     paint_requested: bool,
+    reader_return_place: Option<(u16,u32,Option<(usize,usize,u32)>)>,
     style_anchor: Option<(usize,usize,u32)>,
     style_scroll: Option<u32>,
     painted: Option<page_mode::PageMode>,
@@ -662,6 +663,7 @@ impl Browser {
             linked_images: page_images::External::new(),
             styling_limited: false,
             paint_requested: false,
+            reader_return_place: None,
             style_anchor: None,
             style_scroll: None,
             painted: None,
@@ -1340,7 +1342,6 @@ impl Browser {
 
     fn page_mode_action(&mut self, context: &mut Context, action: ActionId) -> bool {
         if action == action_id("page-view") {
-            if let Some(loaded)=self.loaded.as_ref(){self.scroll_places.remove(&loaded.url.to_string());}
             if self
                 .loaded
                 .as_ref()
@@ -1349,19 +1350,30 @@ impl Browser {
                 self.toggle_reader(context);
             }
             if let Some(loaded) = self.loaded.as_mut() {
+                let place=loaded.painted.as_ref().map(|p|(self.zoom,p.scroll_position(),p.reading_anchor()))
+                    .or(loaded.reader_return_place.take());
                 loaded.paint_requested=true;
                 // Controls stay editable in Navigate > Forms; painted controls are previews.
                 loaded.painted = loaded.page_source.as_deref().and_then(|bytes| {
                     page_mode::PageMode::build_zoom_with_resources(bytes,&loaded.linked_sheets,&loaded.linked_images,
                         &loaded.title,&context.metrics(),self.zoom)
                 });
+                if let (Some(painted),Some((zoom,top,anchor)))=(loaded.painted.as_mut(),place) {
+                    if zoom==self.zoom {painted.restore_scroll(top);}
+                    else if let Some(anchor)=anchor {painted.restore_anchor(anchor);}
+                }
                 loaded.paint_refused = loaded.painted.is_none();
             }
             // Sheets and images are asked for as soon as the styled frame exists, not at the next event.
             self.refresh_painted_sheets(context);
         } else if action == action_id("native-reader") {
+            // Reader clears history's painted offset, but this loaded document
+            // keeps a separate return place until navigation replaces it.
             if let Some(loaded)=self.loaded.as_ref(){self.scroll_places.remove(&loaded.url.to_string());}
             if let Some(loaded) = self.loaded.as_mut() {
+                if let Some(painted)=loaded.painted.as_ref(){
+                    loaded.reader_return_place=Some((self.zoom,painted.scroll_position(),painted.reading_anchor()));
+                }
                 loaded.paint_requested=false;
                 loaded.painted = None;
             }
