@@ -111,7 +111,7 @@ pub(crate) fn paint<F: FontProvider>(
     style: &Style,
     origin: (i64, i64),
     width: u32,
-) -> Result<(Vec<Command>, i64, usize, u32, u32, u32), &'static str> {
+) -> Result<(Vec<Command>, i64, usize, u32, u32, u32, Option<i64>), &'static str> {
     // Per-leaf family: generic sans/mono map to the supplied faces when the
     // caller provides them; anything else stays on the block face.
     let face_of = |leaf: usize| -> &F {
@@ -221,7 +221,7 @@ pub(crate) fn paint<F: FontProvider>(
     let scopes: Vec<_> = runs.iter().map(|r| r.7.as_slice()).collect();
     let mirrored = crate::basic_bidi::reorder_scoped(&mut lines, &refs, style.direction, &scopes);
     if lines.glyphs.is_empty() {
-        return Ok((Vec::new(), 0, 0, 0, 0, 0));
+        return Ok((Vec::new(), 0, 0, 0, 0, 0, None));
     }
     let mut struts = vec![(0_u32, 0_u32); lines.count as usize];
     for g in &lines.glyphs {
@@ -487,6 +487,7 @@ pub(crate) fn paint<F: FontProvider>(
         chips,
         chips_padded,
         inline_family,
+        struts.first().map(|s|i64::from(s.0)),
     ))
 }
 

@@ -660,6 +660,7 @@ impl<F: FontProvider> Painter<'_, F> {
                 } else {
                     self.table_inline_children(cell)?
                 };
+                let mut baseline=None;
                 let text_height = if block_cell {
                     // Measure child content without the cell's declared height or decoration.
                     // The row pass owns its background and border, even when content shifts.
@@ -671,14 +672,16 @@ impl<F: FontProvider> Painter<'_, F> {
                 } else if children.is_empty() {
                     0
                 } else {
-                    self.paint_text_block(
+                    let measured=self.paint_text_block_metrics(
                         cell,
                         &children,
                         cell_x + i64::from(cs.padding_left),
                         y + i64::from(cs.padding_top),
                         inner_width,
                         &mut ink,
-                    )?
+                    )?;
+                    baseline=measured.1.map(|v|v+i64::from(cs.padding_top));
+                    measured.0
                 };
                 let natural =
                     text_height + i64::from(cs.padding_top) + i64::from(cs.padding_bottom);
@@ -706,17 +709,27 @@ impl<F: FontProvider> Painter<'_, F> {
                     0
                 };
                 height = height.max(natural.max(declared).max(minimum));
-                painted_cells.push((cell, cell_x, width, ink, block_cell,natural));
+                painted_cells.push((cell, cell_x, width, ink, block_cell,natural,baseline));
                 cell_x += i64::from(width) + 2;
             }
-            // Baseline alignment still uses the disclosed top-aligned fallback.
-            if painted_cells.iter().any(|(cell,_,_,_,_,_)|{
+            // Inline-content cells expose their actual first-line baseline.
+            let row_baseline=painted_cells.iter().filter_map(|(cell,_,_,_,_,_,baseline)|
+                (self.tree.boxes[*cell].style.vertical_align==crate::computed_style::VerticalAlign::Baseline).then_some(*baseline).flatten()).max();
+            if let Some(target)=row_baseline {
+                for (cell,_,_,_,_,natural,baseline) in &painted_cells {
+                    if self.tree.boxes[*cell].style.vertical_align==crate::computed_style::VerticalAlign::Baseline {
+                        if let Some(b)=baseline{height=height.max(natural+target-b);}
+                    }
+                }
+            }
+            // Block/empty-cell baseline remains a disclosed fallback.
+            if painted_cells.iter().any(|(cell,_,_,_,_,_,baseline)|{
                 let align=self.tree.boxes[*cell].style.vertical_align;
-                align==crate::computed_style::VerticalAlign::Baseline
+                align==crate::computed_style::VerticalAlign::Baseline && baseline.is_none()
             }) {alignment_fallback=true;}
-            for (cell, cell_x, width, mut ink, _block_cell,natural) in painted_cells {
+            for (cell, cell_x, width, mut ink, _block_cell,natural,baseline) in painted_cells {
                 let align=self.tree.boxes[cell].style.vertical_align;
-                let dy=match align{crate::computed_style::VerticalAlign::Middle=>(height-natural).max(0)/2,crate::computed_style::VerticalAlign::Bottom=>(height-natural).max(0),_=>0};
+                let dy=match align{crate::computed_style::VerticalAlign::Middle=>(height-natural).max(0)/2,crate::computed_style::VerticalAlign::Bottom=>(height-natural).max(0),crate::computed_style::VerticalAlign::Baseline=>row_baseline.zip(baseline).map_or(0,|(target,b)|(target-b).max(0)),_=>0};
                 if dy>0 {for command in &mut ink {
                     let shift=|r:&mut crate::display_list::Rect|->Result<(),&'static str>{r.y=i32::try_from(i64::from(r.y)+dy).map_err(|_|"table-cell-vertical-overflow")?;Ok(())};
                     match command{Command::Fill{rect,..}|Command::PushClip(rect)=>shift(rect)?,Command::BgImage{area,..}=>shift(area)?,Command::GlyphRun{bounds,layout,..}=>{shift(bounds)?;shift(layout)?;},Command::PopClip=>{}}

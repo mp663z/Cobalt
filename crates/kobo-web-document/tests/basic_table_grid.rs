@@ -1070,7 +1070,7 @@ fn table_inline_cells_align_top_middle_bottom_inside_row_height() {
 
 #[test]
 fn baseline_table_cells_keep_honest_alignment_fallback() {
-    let html=br"<table><tr><td>A</td><td>B</td></tr></table>";
+    let html=br"<table><tr><td><div>A</div><div>B</div></td><td>C</td></tr></table>";
     let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html);
     let style=kobo_web_document::parse_basic_style_tree(&bytes,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
     let (_,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
@@ -1129,4 +1129,18 @@ fn block_cell_alignment_moves_children_not_row_decoration() {
         for (a,b) in glyphs(&commands).iter().zip(glyphs(&top)){assert_eq!(*a-b,offset);}
         assert_eq!(rects(&commands,Rgb(0xab,0xcd,0xef))[0].y-rects(&top,Rgb(0xab,0xcd,0xef))[0].y,offset);
     }
+}
+
+#[test]
+fn inline_table_cell_baselines_share_measured_line_baseline() {
+    let html=br"<style>body{margin:0}td{vertical-align:baseline;padding:4px;background:#123456}.big{font-size:32px}.small{font-size:16px}</style><table><tr><td class=big>A</td><td class=small>B</td></tr></table>";
+    let style=kobo_web_document::parse_basic_style_tree(html,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+    let (commands,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
+    assert!(stats.skips.is_empty(),"{:?}",stats.skips);
+    assert!(!stats.approximations.contains_key("table-cell-top-align"));
+    let glyphs:Vec<_>=commands.iter().filter_map(|c|match c{Command::GlyphRun{bounds,..}=>Some(*bounds),_=>None}).collect();
+    assert_eq!(glyphs.len(),2);
+    // Face bitmap ink has top=-size and no descender: ink bottom is the baseline.
+    assert_eq!(glyphs[0].y+glyphs[0].height as i32,glyphs[1].y+glyphs[1].height as i32,"{glyphs:?}");
+    assert!(glyphs[1].y>glyphs[0].y);
 }

@@ -458,6 +458,18 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         width: u32,
         list: &mut Vec<Command>,
     ) -> Result<i64, &'static str> {
+        self.paint_text_block_metrics(index, children, content_x, top, width, list).map(|v|v.0)
+    }
+
+    fn paint_text_block_metrics(
+        &mut self,
+        index: usize,
+        children: &[usize],
+        content_x: i64,
+        top: i64,
+        width: u32,
+        list: &mut Vec<Command>,
+    ) -> Result<(i64,Option<i64>), &'static str> {
         let face = self.face_for(index);
         let node = &self.tree.boxes[index];
         let size = self.font_size(index).clamp(1, 256);
@@ -516,7 +528,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         }
         let font_sans = self.font_sans;
         let font_mono = self.font_mono;
-        let (commands, height, missing, chips, chips_padded, inline_family) =
+        let (commands, height, missing, chips, chips_padded, inline_family, first_baseline) =
             crate::basic_text_paint::paint(
                 &runs,
                 face,
@@ -546,7 +558,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         self.stats.glyph_runs += commands.len() - usize::try_from(chips).unwrap_or(0);
         self.stats.text_blocks_painted += usize::from(!commands.is_empty());
         list.extend(commands);
-        Ok(height)
+        Ok((height,first_baseline))
     }
 
     /// Normal-flow stacking walk. Returns the subtree's vertical extent in px
