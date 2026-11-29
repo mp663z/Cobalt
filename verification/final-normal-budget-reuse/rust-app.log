@@ -1,0 +1,9 @@
+Kobo app simulator: http://127.0.0.1:41817
+page-font-paint-us=396818
+shot /tmp/realpage-audit/rust-final-reuse/browser-shots/arrival.png (ideal color; panel appearance uncalibrated)
+page-font-paint-us=3502134
+shot /tmp/realpage-audit/rust-final-reuse/browser-shots/painted.png (ideal color; panel appearance uncalibrated)
+shot /tmp/realpage-audit/rust-final-reuse/browser-shots/second.png (ideal color; panel appearance uncalibrated)
+shot /tmp/realpage-audit/rust-final-reuse/browser-shots/reused.png (ideal color; panel appearance uncalibrated)
+shot /tmp/realpage-audit/rust-final-reuse/browser-shots/reused-again.png (ideal color; panel appearance uncalibrated)
+drive: every step passed; screenshots in /tmp/realpage-audit/rust-final-reuse/browser-shots

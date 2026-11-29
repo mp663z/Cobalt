@@ -1,0 +1,9 @@
+Kobo app simulator: http://127.0.0.1:33417
+page-font-paint-us=385193
+shot /tmp/realpage-audit/python-final-reuse/browser-shots/arrival.png (ideal color; panel appearance uncalibrated)
+page-font-paint-us=8363490
+shot /tmp/realpage-audit/python-final-reuse/browser-shots/painted.png (ideal color; panel appearance uncalibrated)
+shot /tmp/realpage-audit/python-final-reuse/browser-shots/second.png (ideal color; panel appearance uncalibrated)
+shot /tmp/realpage-audit/python-final-reuse/browser-shots/reused.png (ideal color; panel appearance uncalibrated)
+shot /tmp/realpage-audit/python-final-reuse/browser-shots/reused-again.png (ideal color; panel appearance uncalibrated)
+drive: every step passed; screenshots in /tmp/realpage-audit/python-final-reuse/browser-shots
