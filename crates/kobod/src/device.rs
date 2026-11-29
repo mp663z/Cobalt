@@ -100,6 +100,14 @@ const STATE_ROOT: &str = "/mnt/onboard/.adds/cobalt/state";
 /// Nothing here can stop the device booting.
 const DATA_ROOT: &str = "/mnt/onboard/.adds/cobalt/data";
 
+/// The user partition: the only place a visible downloads folder may live.
+const ONBOARD_ROOT: &str = "/mnt/onboard";
+
+/// Optional one-line setting for where the browser's downloads go: empty or
+/// absent means `/mnt/onboard/Downloads/Cobalt`, `private` keeps them in the
+/// application's own data, anything else is a folder under `/mnt/onboard`.
+const DOWNLOADS_SETTING: &str = "/mnt/onboard/.adds/cobalt/downloads-root";
+
 fn app_data_root(name: &str) -> PathBuf {
     Path::new(DATA_ROOT).join(name)
 }
@@ -3822,6 +3830,20 @@ fn start_application(
     } else {
         app_data_root
     };
+    let mut shelf = kobo_policy::shelf::Shelf::new(shelf_root);
+    if name == "browser" {
+        // Finished downloads are visible to the person holding the device, in
+        // a folder they can find from the stock reader. The application names
+        // only `download-` keys; the folder is chosen and confined here.
+        let setting = std::fs::read_to_string(DOWNLOADS_SETTING).unwrap_or_default();
+        if let Some(requested) = kobo_policy::shelf::downloads_root_from_config(&setting) {
+            if let Some(confined) =
+                kobo_policy::shelf::confine_under(Path::new(ONBOARD_ROOT), &requested)
+            {
+                shelf = shelf.with_visible(confined, kobo_policy::shelf::DOWNLOAD_PREFIX);
+            }
+        }
+    }
     apps.push(Hosted {
         top_bar: kobo_ui::TopBarState::Hidden,
         id,
@@ -3846,7 +3868,7 @@ fn start_application(
         // the one place a reinstall does not wipe. An application that never
         // saves creates nothing here.
         store: kobo_policy::store::Store::new(Path::new(STATE_ROOT).join(&name)),
-        shelf: kobo_policy::shelf::Shelf::new(shelf_root),
+        shelf,
         name,
         path: path.to_path_buf(),
         jail,

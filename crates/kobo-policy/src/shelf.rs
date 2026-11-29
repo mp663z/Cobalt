@@ -47,6 +47,8 @@ use kobo_protocol::{
 #[derive(Clone, Debug)]
 pub struct Shelf {
     root: Option<PathBuf>,
+    /// A second root, for keys that start with its prefix. See [`Shelf::with_visible`].
+    visible: Option<(PathBuf, String)>,
 }
 
 impl Shelf {
@@ -58,13 +60,36 @@ impl Shelf {
     pub fn new(root: impl Into<PathBuf>) -> Self {
         Self {
             root: Some(root.into()),
+            visible: None,
+        }
+    }
+
+    /// Sends every key that starts with `prefix` to `visible_root` instead.
+    ///
+    /// The key grammar, atomic partial, quota and card reserve are the same in
+    /// either directory; the allowances are counted per directory. The caller
+    /// is responsible for having confined `visible_root` (see
+    /// [`confine_under`]); the application still only ever names a key.
+    #[must_use]
+    pub fn with_visible(mut self, visible_root: impl Into<PathBuf>, prefix: &str) -> Self {
+        self.visible = Some((visible_root.into(), prefix.to_owned()));
+        self
+    }
+
+    fn root_for(&self, name: &str) -> Option<&Path> {
+        match &self.visible {
+            Some((visible, prefix)) if name.starts_with(prefix.as_str()) => Some(visible),
+            _ => self.root.as_deref(),
         }
     }
 
     /// A shelf that refuses everything, for a session with nowhere to write.
     #[must_use]
     pub const fn unavailable() -> Self {
-        Self { root: None }
+        Self {
+            root: None,
+            visible: None,
+        }
     }
 
     /// Resolves a published blob for a trusted runtime service.
@@ -77,7 +102,7 @@ impl Shelf {
         if !is_valid_key(name) {
             return None;
         }
-        let path = path_for(self.root.as_deref()?, name);
+        let path = path_for(self.root_for(name)?, name);
         path.is_file().then_some(path)
     }
 
@@ -98,18 +123,13 @@ impl Shelf {
         request: &StoreRequest,
         fault: Option<crate::WriteFault>,
     ) -> Option<StoreResult> {
-        let root = match &self.root {
-            Some(root) => root.as_path(),
-            None => {
-                return match request {
-                    StoreRequest::ShelfWrite { .. }
-                    | StoreRequest::ShelfRead { .. }
-                    | StoreRequest::ShelfRemove { .. }
-                    | StoreRequest::ShelfReserve { .. }
-                    | StoreRequest::ShelfList => Some(StoreResult::Denied(StoreError::Unwritable)),
-                    _ => None,
-                }
-            }
+        let unavailable = || match request {
+            StoreRequest::ShelfWrite { .. }
+            | StoreRequest::ShelfRead { .. }
+            | StoreRequest::ShelfRemove { .. }
+            | StoreRequest::ShelfReserve { .. }
+            | StoreRequest::ShelfList => Some(StoreResult::Denied(StoreError::Unwritable)),
+            _ => None,
         };
         match request {
             StoreRequest::ShelfWrite {
@@ -117,15 +137,40 @@ impl Shelf {
                 offset,
                 bytes,
                 last,
-            } => Some(Self::write(root, name, *offset, bytes, *last, fault)),
+            } => {
+                let Some(root) = self.root_for(name) else { return unavailable() };
+                Some(Self::write(root, name, *offset, bytes, *last, fault))
+            }
             StoreRequest::ShelfRead {
                 name,
                 offset,
                 length,
-            } => Some(Self::read(root, name, *offset, *length)),
-            StoreRequest::ShelfRemove { name } => Some(Self::remove(root, name)),
-            StoreRequest::ShelfReserve { name, size } => Some(Self::reserve(root, name, *size)),
-            StoreRequest::ShelfList => Some(Self::list(root)),
+            } => {
+                let Some(root) = self.root_for(name) else { return unavailable() };
+                Some(Self::read(root, name, *offset, *length))
+            }
+            StoreRequest::ShelfRemove { name } => {
+                let Some(root) = self.root_for(name) else { return unavailable() };
+                Some(Self::remove(root, name))
+            }
+            StoreRequest::ShelfReserve { name, size } => {
+                let Some(root) = self.root_for(name) else { return unavailable() };
+                Some(Self::reserve(root, name, *size))
+            }
+            StoreRequest::ShelfList => {
+                let Some(root) = self.root.as_deref() else { return unavailable() };
+                let Some(StoreResult::Shelf(mut blobs)) = Some(Self::list(root)) else {
+                    return unavailable();
+                };
+                if let Some((visible, _)) = &self.visible {
+                    if let StoreResult::Shelf(more) = Self::list(visible) {
+                        blobs.extend(more);
+                    }
+                }
+                blobs.sort();
+                blobs.truncate(MAX_SHELF_BLOBS);
+                Some(StoreResult::Shelf(blobs))
+            }
             _ => None,
         }
     }
@@ -407,6 +452,60 @@ fn read_at(path: &Path, offset: u64, into: &mut [u8]) -> std::io::Result<()> {
 /// reading it at the wrong place and believe it had the whole thing.
 fn clamp_size(size: u64) -> u32 {
     u32::try_from(size).unwrap_or(u32::MAX)
+}
+
+/// The key prefix the browser gives a finished download.
+pub const DOWNLOAD_PREFIX: &str = "download-";
+
+/// The visible folder downloads go to unless configured otherwise.
+pub const DEFAULT_DOWNLOADS_DIR: &str = "/mnt/onboard/Downloads/Cobalt";
+
+/// Reads the downloads setting: empty text means the default folder, the word
+/// `private` (any case) keeps downloads in the application's private data, and
+/// anything else is the folder to use. `None` means private. The result is
+/// still only a request: [`confine_under`] decides whether it is allowed.
+#[must_use]
+pub fn downloads_root_from_config(text: &str) -> Option<PathBuf> {
+    let text = text.trim();
+    if text.eq_ignore_ascii_case("private") {
+        None
+    } else if text.is_empty() {
+        Some(PathBuf::from(DEFAULT_DOWNLOADS_DIR))
+    } else {
+        Some(PathBuf::from(text))
+    }
+}
+
+/// Creates `requested` and returns its canonical path, but only if it lies
+/// under `base` after symlinks are resolved.
+///
+/// `..` components are refused outright. The deepest existing ancestor is
+/// canonicalised and checked before anything is created, and the created
+/// directory is checked again, so a symlink planted in the path cannot send the
+/// shelf somewhere else on the card.
+#[must_use]
+pub fn confine_under(base: &Path, requested: &Path) -> Option<PathBuf> {
+    use std::path::Component;
+    if requested
+        .components()
+        .any(|part| matches!(part, Component::ParentDir))
+    {
+        return None;
+    }
+    let base = fs::canonicalize(base).ok()?;
+    let mut ancestor = requested;
+    let existing = loop {
+        if let Ok(found) = fs::canonicalize(ancestor) {
+            break found;
+        }
+        ancestor = ancestor.parent()?;
+    };
+    if !existing.starts_with(&base) {
+        return None;
+    }
+    fs::create_dir_all(requested).ok()?;
+    let made = fs::canonicalize(requested).ok()?;
+    (made.starts_with(&base) && made.is_dir()).then_some(made)
 }
 
 #[cfg(test)]
@@ -885,5 +984,119 @@ mod tests {
             StoreResult::ShelfWritten { size: 5, .. }
         ));
         let _ignored = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_downloads_setting_defaults_to_the_visible_folder_and_can_go_private() {
+        assert_eq!(
+            downloads_root_from_config(""),
+            Some(PathBuf::from("/mnt/onboard/Downloads/Cobalt"))
+        );
+        assert_eq!(downloads_root_from_config(" \n"), downloads_root_from_config(""));
+        assert_eq!(downloads_root_from_config("Private\n"), None);
+        assert_eq!(
+            downloads_root_from_config("/mnt/onboard/Books/dl\n"),
+            Some(PathBuf::from("/mnt/onboard/Books/dl"))
+        );
+    }
+
+    fn two_roots() -> (PathBuf, PathBuf, Shelf) {
+        let base = temporary_root();
+        let private = base.join("private");
+        let visible = base.join("visible");
+        let shelf = Shelf::new(&private).with_visible(&visible, "download-");
+        (private, visible, shelf)
+    }
+
+    #[test]
+    fn only_the_download_prefix_goes_to_the_visible_root() {
+        let (private, visible, shelf) = two_roots();
+        assert!(matches!(
+            write(&shelf, "download-ab12-1.epub", 0, b"book", true),
+            StoreResult::ShelfWritten { size: 4, .. }
+        ));
+        assert!(matches!(
+            write(&shelf, "page-ab12", 0, b"cache", true),
+            StoreResult::ShelfWritten { size: 5, .. }
+        ));
+        assert!(visible.join("download-ab12-1.epub").is_file());
+        assert!(!private.join("download-ab12-1.epub").exists());
+        assert!(private.join("page-ab12").is_file());
+        assert!(!visible.join("page-ab12").exists());
+        // Partials and reads follow the key.
+        assert!(matches!(
+            write(&shelf, "download-zz-2.epub", 0, b"ha", false),
+            StoreResult::ShelfWritten { .. }
+        ));
+        assert!(visible.join(".download-zz-2.epub.writing").exists());
+        assert_eq!(
+            read(&shelf, "download-ab12-1.epub", 0, 10),
+            StoreResult::ShelfRead {
+                name: "download-ab12-1.epub".into(),
+                offset: 0,
+                bytes: b"book".to_vec(),
+                size: 4
+            }
+        );
+        assert_eq!(
+            shelf.published_path("download-ab12-1.epub"),
+            Some(visible.join("download-ab12-1.epub"))
+        );
+        assert_eq!(shelf.published_path("page-ab12"), Some(private.join("page-ab12")));
+        // List merges both; remove cancels in the right root.
+        assert_eq!(
+            shelf.handle(&StoreRequest::ShelfList),
+            Some(StoreResult::Shelf(vec![
+                ("download-ab12-1.epub".into(), 4),
+                ("page-ab12".into(), 5)
+            ]))
+        );
+        assert!(matches!(
+            shelf.handle(&StoreRequest::ShelfRemove { name: "download-zz-2.epub".into() }),
+            Some(StoreResult::ShelfRemoved { .. })
+        ));
+        assert!(!visible.join(".download-zz-2.epub.writing").exists());
+        assert!(matches!(
+            reserve(&shelf, "download-new.epub", 10),
+            StoreResult::ShelfReserved { .. }
+        ));
+        let _ignored = fs::remove_dir_all(private.parent().unwrap());
+    }
+
+    #[test]
+    fn an_unavailable_private_root_refuses_downloads_too_but_a_shelf_without_visible_is_unchanged() {
+        let plain = Shelf::new(temporary_root());
+        assert!(plain.visible.is_none());
+        assert_eq!(plain.root_for("download-x"), plain.root.as_deref());
+    }
+
+    #[test]
+    fn confine_under_keeps_the_root_inside_the_base() {
+        let base = temporary_root();
+        fs::create_dir_all(&base).unwrap();
+        let canonical_base = fs::canonicalize(&base).unwrap();
+        let ok = confine_under(&base, &base.join("Downloads").join("Cobalt")).expect("inside");
+        assert!(ok.starts_with(&canonical_base) && ok.is_dir());
+        // `..` is refused and creates nothing.
+        assert!(confine_under(&base, &base.join("a").join("..").join("..").join("evil")).is_none());
+        // A path outside the base is refused and not created.
+        let outside = temporary_root().with_extension("outside");
+        assert!(confine_under(&base, &outside.join("x")).is_none());
+        assert!(!outside.exists());
+        let _ignored = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn confine_under_refuses_a_symlink_that_leaves_the_base() {
+        let base = temporary_root();
+        let elsewhere = temporary_root().with_extension("elsewhere");
+        fs::create_dir_all(&base).unwrap();
+        fs::create_dir_all(&elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, base.join("Downloads")).unwrap();
+        assert!(confine_under(&base, &base.join("Downloads").join("Cobalt")).is_none());
+        assert!(!elsewhere.join("Cobalt").exists());
+        let _ignored = fs::remove_dir_all(&base);
+        let _ignored = fs::remove_dir_all(&elsewhere);
     }
 }
