@@ -1,0 +1,10 @@
+shot /tmp/download-proof/live-large-retry/browser-shots/live-saved.png
+             StatusClock  ["02:31"]
+             TopBarTitle  ["Download"]
+                    Text  ["download-prideprejudice00aust-edfb8b94af2cb82f.epub"]
+               Secondary  ["https://archive.org/download/prideprejudice00aust/prideprejudice00aust.epub"]
+              Heading(1)  ["Download saved"]
+                    Text  ["30238894 bytes saved."]
+Button(ActionId(2533173724), Enabled, Normal)  ["Open in Cobalt reader"]
+Button(ActionId(782171292), Enabled, Normal)  ["Done"]
+drive: every step passed; screenshots in /tmp/download-proof/live-large-retry/browser-shots

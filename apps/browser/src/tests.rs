@@ -3317,3 +3317,10 @@ fn download_list_accepts_only_the_visible_files(){
  let mut r=runner(TextScale::Default);r.app_mut().downloads.visible=true;r.app_mut().downloads.listing=true;r.app_mut().downloads.files=(0..7).map(|i|(format!("download-{i}.epub"),100)).collect();
  r.action(action_id("download-file-6"));assert!(r.app().downloads.listing);r.action(action_id("download-list-next"));r.action(action_id("download-file-0"));assert!(r.app().downloads.listing);r.action(action_id("download-file-2"));assert!(!r.app().downloads.listing);assert_eq!(r.app().downloads.transfer.as_ref().unwrap().key,"download-2.epub");
 }
+
+#[test]
+fn download_transient_retry_keeps_acknowledged_offset_and_is_bounded(){
+ let mut store=Store::default();let mut r=runner_with(&mut store);r.app_mut().downloads.offer(Url::parse("https://example.org/book.epub").unwrap());let commands=r.action(action_id("download-start"));let commands=store.pump(&mut r,commands);let mut task=fetches(&commands)[0].0;
+ for _ in 0..2{let commands=r.task_outcome(task,TaskOutcome::Failed(TaskError::Unreachable));let sleep=commands.iter().find_map(|c|match c{kobo_sdk::Command::Spawn{task:id,work:Task::Sleep{..}}=>Some(*id),_=>None}).expect("retry delay");let commands=r.task_outcome(sleep,TaskOutcome::Completed(vec![]));task=fetches(&commands)[0].0;assert_eq!(r.app().downloads.transfer.as_ref().unwrap().done,0);}
+ let commands=r.task_outcome(task,TaskOutcome::Failed(TaskError::TimedOut));store.pump(&mut r,commands);assert!(matches!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::Failed(_)));
+}

@@ -1,0 +1,164 @@
+{
+  "app": "browser",
+  "fonts": [
+    {
+      "role": "interface",
+      "source": "AtkinsonHyperlegible-Regular.ttf"
+    },
+    {
+      "role": "display-title",
+      "source": "AtkinsonHyperlegible-Bold.ttf"
+    },
+    {
+      "role": "display-heading",
+      "source": "AtkinsonHyperlegible-Bold.ttf"
+    },
+    {
+      "role": "display-bold",
+      "source": "AtkinsonHyperlegible-Bold.ttf"
+    },
+    {
+      "role": "reading",
+      "source": "AtkinsonHyperlegible-Regular.ttf"
+    },
+    {
+      "role": "mono",
+      "source": "DejaVuSansMono.ttf"
+    }
+  ],
+  "frame": {
+    "colourAppearance": "luminance",
+    "format": "grey8",
+    "sha256": "7b60cf14268437f0dac23f3d7ddce36b51cfecaaeec1749f68ba601ef36acd72",
+    "view": "ideal"
+  },
+  "interfaceScalePercent": 100,
+  "mode": "single-app",
+  "orientation": "portrait",
+  "paints": "131",
+  "publisherFontHandle": null,
+  "readingScalePercent": 100,
+  "runtimeVersion": "0.3.25",
+  "schema": "cobalt.simulator-capture",
+  "simulation": {
+    "appStore": {
+      "mode": "catalog-preview",
+      "signedTransactions": false
+    },
+    "backends": [
+      "network",
+      "battery-read",
+      "frontlight-control",
+      "wifi-control",
+      "library",
+      "cover-sensor"
+    ],
+    "boardFixture": {
+      "firmwarePayloadIncluded": false,
+      "fixtureWifiInterface": null,
+      "interfaceMeasured": false,
+      "origin": "Cobalt profile-derived test fixture",
+      "pinnedIdentitySha256": null,
+      "profile": "libra-colour-390"
+    },
+    "clock": {
+      "date": "2026-11-29",
+      "mode": "real",
+      "monotonicMillis": "334481",
+      "unixMillis": "1795919521214",
+      "utcOffsetMinutes": 0
+    },
+    "dirtyPixelsSinceClean": 2856854,
+    "hardware": {
+      "batteryPercent": 72,
+      "charging": false,
+      "coverClosed": false,
+      "frontlightAppearanceCalibrated": false,
+      "frontlightPercent": 20,
+      "orientation": "portrait",
+      "orientationControl": "display-composition"
+    },
+    "hardwareFacts": {
+      "pageKeys": true,
+      "wifiBands": "2.4 and 5 GHz"
+    },
+    "input": {
+      "forwardKey": 194,
+      "needsResynchronization": false,
+      "quiescent": true,
+      "rawEvents": "42",
+      "source": "synthetic evdev replay"
+    },
+    "lifecycle": "foreground",
+    "navigation": {
+      "app": "browser",
+      "hosted": [],
+      "mode": "single-app",
+      "processId": null
+    },
+    "nextShellFault": null,
+    "observation": null,
+    "panel": {
+      "completed": "136",
+      "contentsKnown": true,
+      "dueAtFixtureMillis": null,
+      "failures": "0",
+      "finishedAtMillis": "312261",
+      "fixtureClockMillis": "0",
+      "mode": "automatic",
+      "queued": false,
+      "status": "idle",
+      "submissionMarker": null,
+      "submitted": "136",
+      "submittedAtMillis": "312224",
+      "syntheticDelayMillis": "0",
+      "timing": "host control observations; not hardware calibration",
+      "visibleFrame": "last confirmed completion with approximate residue"
+    },
+    "panelApproximation": true,
+    "power": null,
+    "profile": {
+      "colourPanel": true,
+      "height": 1680,
+      "id": "libra-colour-390",
+      "model": "Kobo Libra Colour",
+      "pixelsPerInch": 300,
+      "rotation": 1,
+      "touch": {
+        "name": "Elan Touchscreen",
+        "xMax": 1680,
+        "xMin": 0,
+        "yMax": 1264,
+        "yMin": 0
+      },
+      "width": 1264
+    },
+    "refreshCount": 136,
+    "scenario": "normal",
+    "touch": {
+      "display": {
+        "x": 631,
+        "y": 489
+      },
+      "raw": {
+        "x": 1191,
+        "y": 631
+      }
+    },
+    "transition": null,
+    "wifi": {
+      "bands": "2.4 and 5 GHz",
+      "connected": null,
+      "enabled": true,
+      "fault": "none"
+    }
+  },
+  "source": {
+    "binarySha256": "437fcde0aee6a5be493a2dd6352922c32095c612407be2a98cc6b88f4d68ce84",
+    "dirty": true,
+    "fixture": null,
+    "requestedSeed": null,
+    "revision": "07143cb1753c903b470fcdc1705f6dbf4acb0798"
+  },
+  "version": 1
+}

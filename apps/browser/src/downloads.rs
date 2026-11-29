@@ -251,6 +251,9 @@ pub struct Downloads {
     pub files: Vec<(String, u32)>,
     list_page: usize,
     opening: bool,
+    retry_wait: bool,
+    chunk_retries: u8,
+    total_retries: u8,
 }
 impl Downloads {
     pub fn list(&mut self, c: &mut kobo_sdk::Context) {
@@ -307,16 +310,41 @@ impl Downloads {
             return false;
         }
         self.task = None;
+        if self.retry_wait {
+            self.retry_wait = false;
+            if !matches!(outcome, kobo_sdk::TaskOutcome::Cancelled) {
+                self.fetch(c);
+            }
+            return true;
+        }
         match outcome {
             kobo_sdk::TaskOutcome::Completed(bytes) => {
                 let Some(t) = &mut self.transfer else {
                     return true;
                 };
+                self.chunk_retries = 0;
                 if t.received(bytes.len()) {
                     c.shelf()
                         .write(t.key.clone(), t.done as u32, bytes.clone(), t.is_last());
                 } else {
                     c.shelf().remove(t.key.clone());
+                }
+            }
+            kobo_sdk::TaskOutcome::Failed(
+                kobo_sdk::TaskError::Unreachable | kobo_sdk::TaskError::TimedOut,
+            ) if self.chunk_retries < 2 && self.total_retries < 8 => {
+                self.chunk_retries += 1;
+                self.total_retries += 1;
+                self.retry_wait = true;
+                self.task = c.spawn(kobo_sdk::Task::Sleep {
+                    seconds: u32::from(self.chunk_retries) * 2,
+                });
+                if self.task.is_none() {
+                    self.retry_wait = false;
+                    self.fail(
+                        c,
+                        "The download failed. Check the connection and try again.",
+                    );
                 }
             }
             kobo_sdk::TaskOutcome::Failed(_) => self.fail(
@@ -391,6 +419,9 @@ impl Downloads {
             }
             if let Some(t) = &mut self.transfer {
                 t.reserve();
+                self.chunk_retries = 0;
+                self.total_retries = 0;
+                self.retry_wait = false;
                 c.shelf().reserve(t.key.clone(), MAX_BYTES as u32);
             }
             return true;
