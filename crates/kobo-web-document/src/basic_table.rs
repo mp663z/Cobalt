@@ -755,7 +755,7 @@ impl<F: FontProvider> Painter<'_, F> {
                     }
                 }
             }
-            // Block/empty-cell baseline remains a disclosed fallback.
+            // Unknown baseline-bearing structures remain a disclosed fallback.
             if painted_cells.iter().any(|(cell,_,_,_,_,_,baseline)|{
                 let align=self.tree.boxes[*cell].style.vertical_align;
                 align==crate::computed_style::VerticalAlign::Baseline && baseline.is_none()
@@ -763,6 +763,23 @@ impl<F: FontProvider> Painter<'_, F> {
             if row_number==0 && !painted_cells.iter().any(|(cell,_,_,_,_,_,baseline)|
                 self.tree.boxes[*cell].style.vertical_align==crate::computed_style::VerticalAlign::Baseline && baseline.is_none()) {
                 first_row_baseline=row_baseline.map(|b|y+b);
+                // CSS2.2: without baseline-aligned cells the row baseline is
+                // the bottom content edge of the lowest positioned cell.
+                if row_baseline.is_none() && !painted_cells.is_empty()
+                    && painted_cells.iter().all(|(cell,_,_,_,_,_,_)| {
+                        let cs=self.tree.boxes[*cell].style;
+                        cs.height==Length::Auto && cs.min_height==Length::Auto
+                    }) {
+                    first_row_baseline=painted_cells.iter().map(|(cell,_,_,_,_,natural,_)| {
+                        let cs=self.tree.boxes[*cell].style;
+                        let dy=match cs.vertical_align {
+                            crate::computed_style::VerticalAlign::Middle=>(height-natural).max(0)/2,
+                            crate::computed_style::VerticalAlign::Bottom=>(height-natural).max(0),
+                            _=>0,
+                        };
+                        y+natural+dy-i64::from(cs.padding_bottom)
+                    }).max();
+                }
             }
             for (cell, cell_x, width, mut ink, _block_cell,natural,baseline) in painted_cells {
                 let align=self.tree.boxes[cell].style.vertical_align;

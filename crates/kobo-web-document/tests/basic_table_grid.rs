@@ -1196,3 +1196,36 @@ fn empty_cell_baseline_is_its_bottom_content_edge() {
     let fill=commands.iter().find_map(|c|match c{Command::Fill{rect,color:Rgb(0x12,0x34,0x56),..}=>Some(rect),_=>None}).unwrap();
     assert_eq!(ink.y+ink.height as i32,fill.y+44);
 }
+
+#[test]
+fn nested_row_without_baseline_cells_uses_lowest_content_edge() {
+    for alignment in ["top","middle","bottom"] {
+        let html=format!("<style>body{{margin:0}}td{{padding:4px;background:#123456}}.inner td{{vertical-align:{alignment}}}.inner tr{{height:80px}}.edge{{background:#abcdef}}</style><table><tr><td><table class=inner><tr><td><div class=edge>A</div></td></tr></table></td><td>B</td></tr></table>");
+        let style=kobo_web_document::parse_basic_style_tree(html.as_bytes(),&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+        let (commands,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
+        assert!(stats.skips.is_empty(),"{:?}",stats.skips);
+        assert!(!stats.approximations.contains_key("table-cell-top-align"),"{alignment} {:?}",stats.approximations);
+        let edge=commands.iter().find_map(|c|match c{Command::Fill{rect,color:Rgb(0xab,0xcd,0xef),..}=>Some(rect),_=>None}).unwrap();
+        let glyphs:Vec<_>=commands.iter().filter_map(|c|match c{Command::GlyphRun{bounds,..}=>Some(bounds),_=>None}).collect();
+        assert_eq!(glyphs.len(),2);
+        assert_eq!(glyphs[1].y+glyphs[1].height as i32,edge.y+edge.height as i32,"{alignment} {glyphs:?} {edge:?}");
+    }
+}
+
+#[test]
+fn no_baseline_row_uses_lowest_of_multiple_cells_and_keeps_height_guard() {
+    for extra in ["", "height:60px"] {
+        let html=format!("<style>body{{margin:0}}td{{padding:4px}}.inner td{{vertical-align:top}}.edge{{background:#abcdef}}</style><table><tr><td><table class=inner><tr><td>X</td><td style='{extra}'><div>First</div><div class=edge>Second</div></td></tr></table></td><td>B</td></tr></table>");
+        let style=kobo_web_document::parse_basic_style_tree(html.as_bytes(),&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+        let (commands,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
+        assert!(stats.skips.is_empty(),"{:?}",stats.skips);
+        if !extra.is_empty() {
+            assert!(stats.approximations.contains_key("table-cell-top-align"));
+            continue;
+        }
+        assert!(!stats.approximations.contains_key("table-cell-top-align"));
+        let edge=commands.iter().find_map(|c|match c{Command::Fill{rect,color:Rgb(0xab,0xcd,0xef),..}=>Some(rect),_=>None}).unwrap();
+        let last=commands.iter().filter_map(|c|match c{Command::GlyphRun{bounds,..}=>Some(bounds),_=>None}).last().unwrap();
+        assert_eq!(last.y+last.height as i32,edge.y+edge.height as i32);
+    }
+}
