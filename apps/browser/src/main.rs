@@ -33,6 +33,8 @@ mod css_stage;
 mod forms;
 mod downloads;
 mod archive;
+#[allow(dead_code)] // Generic SVG resource renderer; background plumbing lands separately.
+mod svg_image;
 mod native_font_adapter;
 mod page_mode;
 #[allow(dead_code)] // Page view compiles ahead of the view switch that installs it.

@@ -914,7 +914,10 @@ dependencies = [
  "kobo-ui",
  "kobo-web-document",
  "kobo-web-layout",
+ "roxmltree",
  "rustls",
+ "svgtypes",
+ "tiny-skia",
 ]
 
 [[package]]
