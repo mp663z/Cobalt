@@ -41,3 +41,10 @@ fn default_entry_is_unchanged() {
 fn escaped_sheet_references_keep_conservative_refusal() {
     assert!(page(r"span[data-\6dw]{color:red}", &format!("data-mw='{}'", big())).truncated);
 }
+
+#[test]
+fn inline_style_reference_or_escape_prevents_inert_loss() {
+    for style in ["content:attr(data-mw)",r"content:attr(data-\6dw)"] {
+        assert!(page("p{color:red}",&format!("data-mw='{}' style='{style}'",big())).truncated);
+    }
+}

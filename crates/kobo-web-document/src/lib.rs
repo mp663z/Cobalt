@@ -839,6 +839,9 @@ fn parse_style_tree_in(
                     dom::Data::Text(text) => {
                         node.parent.is_some_and(|p| matches!(&nodes[p].data, dom::Data::Element { name, .. } if &*name.local == "style")) && (text.as_bytes().contains(&b'\\') || hit(text.as_bytes()))
                     }
+                    dom::Data::Element { attrs, .. } => attrs.iter().any(|(name,value)| {
+                        &**name=="style" && (value.as_bytes().contains(&b'\\') || hit(value.as_bytes()))
+                    }),
                     _ => false,
                 })
         });
