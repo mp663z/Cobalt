@@ -394,6 +394,7 @@ fn extent_check(
         let rect = match command {
             Command::Fill { rect, .. } | Command::PushClip(rect) => rect,
             Command::GlyphRun { layout, .. } => layout,
+            Command::BgImage { area, .. } => area,
             Command::PopClip => return false,
         };
         rect.x < 0

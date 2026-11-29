@@ -1814,7 +1814,15 @@ fn pseudo_basic_entry_admitted(property: Property, value: &Value, deferred: bool
             Property::BackgroundColor,
             Value::BackgroundColor(_) | Value::BackgroundCurrentColor | Value::Inherit,
         ) => true,
-        (Property::BackgroundClip | Property::BackgroundLayers, Value::Initial) => true,
+        (
+            Property::BackgroundClip
+            | Property::BackgroundLayers
+            | Property::BackgroundImageUrl
+            | Property::BackgroundSize
+            | Property::BackgroundPosition
+            | Property::BackgroundRepeat,
+            Value::Initial,
+        ) => true,
         (
             Property::Position,
             Value::Position(crate::computed_style::Position::Absolute),
