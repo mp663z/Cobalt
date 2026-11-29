@@ -12,7 +12,7 @@
 //! - diagnostic (floored) percentage widths from `WidthPass`,
 //! - `font_size == 0` (fractional-em refusals) falls back to the nearest
 //!   nonzero ancestor size, else 16px,
-//! - backgrounds paint the padding box; border widths are not subtracted,
+//! - box backgrounds use the reserved border box; rounded corners are unmodelled,
 //! - floats, positioned boxes, flex subtrees and replaced content are skipped,
 //! - Page view uses a source-preserving scalar line breaker; complex-script
 //!   shaping and bidi are not implemented. Missing glyphs draw placeholders.
@@ -190,7 +190,6 @@ impl<'a, F: FontProvider> Painter<'a, F> {
     /// painter expects (content + padding + border).
     fn block_child_hgeom(&mut self, child: usize, containing: u32) -> (i64, u32, i64) {
         let cstyle = self.tree.boxes[child].style;
-        let border = cstyle.decor.used_border();
         let pad_or_zero = |v: u32| -> u32 {
             if v == crate::computed_style::PADDING_UNREPRESENTABLE {
                 0
@@ -198,8 +197,8 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                 v
             }
         };
-        let left_edge = pad_or_zero(cstyle.padding_left).saturating_add(border[3]);
-        let right_edge = pad_or_zero(cstyle.padding_right).saturating_add(border[1]);
+        let left_edge = pad_or_zero(cstyle.padding_left);
+        let right_edge = pad_or_zero(cstyle.padding_right);
         let mut margin = |s: &mut Self, m: Margin| -> Option<i64> {
             match m {
                 Margin::Auto => None,
@@ -208,9 +207,13 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         };
         let ml = margin(self, cstyle.margin_left);
         let mr = margin(self, cstyle.margin_right);
+        let as_content=|length:Length| match (cstyle.box_sizing,length){
+            (crate::computed_style::BoxSizing::BorderBox,Length::Px(px))=>Length::Px(px.saturating_sub(left_edge).saturating_sub(right_edge)),
+            _=>length,
+        };
         let (geom, capped) = capped_block_width(
-            cstyle.width,
-            cstyle.max_width,
+            as_content(cstyle.width),
+            as_content(cstyle.max_width),
             containing,
             left_edge,
             right_edge,
@@ -1254,7 +1257,6 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                             // honor its margins (auto splits included). Its
                             // content width is content-box; the painter wants
                             // the border box.
-                            let b = cstyle.decor.used_border();
                             let edge_or_zero = |v: u32| -> u32 {
                                 if v == crate::computed_style::PADDING_UNREPRESENTABLE {
                                     0
@@ -1266,9 +1268,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                                 w.margin_left,
                                 w.content
                                     + edge_or_zero(cstyle.padding_left)
-                                    + edge_or_zero(cstyle.padding_right)
-                                    + b[3]
-                                    + b[1],
+                                    + edge_or_zero(cstyle.padding_right),
                                 w.margin_right,
                             )
                         }
@@ -1289,11 +1289,13 @@ impl<'a, F: FontProvider> Painter<'a, F> {
             cursor += prev_mb;
             content_height = cursor - content_top;
         }
-        // Definite px height wins for the background rect when larger.
+        // The painter receives a border-box width. Height declarations use
+        // the authored sizing box, with folded padding+border edges once.
         if let Length::Px(h) = style.height {
-            if i64::from(h) > content_height {
-                content_height = i64::from(h);
-            }
+            let floor=if style.box_sizing==crate::computed_style::BoxSizing::BorderBox {
+                (i64::from(h)-pad_top-pad_bot).max(0)
+            }else{i64::from(h)};
+            content_height=content_height.max(floor);
         }
         // align-items:stretch grows an auto-height flex item's used
         // height to the line's cross size (CSS Flexbox 1 sec 9.4), so
@@ -1313,11 +1315,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         let mut bg_color_inserted = false;
         if Some(index) != self.tree.roots.first().copied() {
             if let Some(color) = style.used_background_color() {
-                let bw = if self.table_stack_depth > 0 {
-                    i64::from(width)
-                } else {
-                    pad_left + i64::from(width) + pad_right
-                };
+                let bw = i64::from(width);
                 // align-items:stretch already grew this item's content
                 // height to the line's cross size above, so the
                 // background follows it here. Borders stay at the same
@@ -1356,11 +1354,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
             // below everything the box contains. The bitmap is supplied by the
             // host when it rasterizes; with none supplied this paints nothing.
             if style.decor.image != 0 {
-                let bw = if self.table_stack_depth > 0 {
-                    i64::from(width)
-                } else {
-                    pad_left + i64::from(width) + pad_right
-                };
+                let bw = i64::from(width);
                 let bh = pad_top + content_height + pad_bot;
                 if let (true, Ok(x), Ok(y), Ok(w), Ok(h)) = (
                     bw > 0 && bh > 0,
@@ -1390,18 +1384,12 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                 }
             }
         }
-        // Borders (BASIC lane): four thin fills straddling the padding
-        // box, painted outward since this lane does not reserve border
-        // space in layout (approximation, counted per side). Dashed and
-        // dotted paint solid, counted. Block-level boxes only.
+        // Box-tree padding already folds in border widths. Paint each border
+        // inside that reserved edge instead of expanding geometry a second time.
         {
             let used = style.decor.used_border();
             if used.iter().any(|w| *w > 0) {
-                let pb_w = if self.table_stack_depth > 0 {
-                    i64::from(width)
-                } else {
-                    pad_left + i64::from(width) + pad_right
-                };
+                let pb_w = i64::from(width);
                 let pb_h = pad_top + content_height + pad_bot;
                 let (bt, br, bb, bl) = (used[0], used[1], used[2], used[3]);
                 let color_for = |side: usize| -> Option<u32> {
@@ -1431,11 +1419,8 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                         u32::try_from(w),
                         u32::try_from(h),
                     ) {
-                        let insert_at = if self.table_stack_depth > 0 {
-                            list.len()
-                        } else {
-                            bg_insert_at
-                        };
+                        // Border sits above its own background, not under it.
+                        let insert_at = list.len();
                         list.insert(
                             insert_at,
                             Command::Fill {
@@ -1459,17 +1444,10 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                     }
                 };
                 let (bt, br, bb, bl) = (i64::from(bt), i64::from(br), i64::from(bb), i64::from(bl));
-                if self.table_stack_depth > 0 {
-                    emit(content_x, top, pb_w, bt, 0);
-                    emit(content_x + pb_w - br, top, br, pb_h, 1);
-                    emit(content_x, top + pb_h - bb, pb_w, bb, 2);
-                    emit(content_x, top, bl, pb_h, 3);
-                } else {
-                    emit(content_x - bl, top - bt, pb_w + bl + br, bt, 0);
-                    emit(content_x + pb_w, top, br, pb_h, 1);
-                    emit(content_x - bl, top + pb_h, pb_w + bl + br, bb, 2);
-                    emit(content_x - bl, top, bl, pb_h, 3);
-                }
+                emit(content_x, top, pb_w, bt, 0);
+                emit(content_x + pb_w - br, top, br, pb_h, 1);
+                emit(content_x, top + pb_h - bb, pb_w, bb, 2);
+                emit(content_x, top, bl, pb_h, 3);
             }
         }
         if hidden {
@@ -1478,7 +1456,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
             // Fully off-canvas positioned boxes emit nothing (slide-out
             // panels parked just outside the viewport otherwise smear
             // clipped slivers along the edge).
-            let pb_w = pad_left + i64::from(width) + pad_right;
+            let pb_w = i64::from(width);
             if content_x + pb_w <= 0 || content_x >= self.viewport_w {
                 list.truncate(entry_len);
                 self.stats.skip("positioned-offscreen");

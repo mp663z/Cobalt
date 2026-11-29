@@ -1087,3 +1087,22 @@ fn vertical_align_is_noninherited_and_exact_consumers_refuse_noninitial_value() 
     assert_eq!(spans,vec![VerticalAlign::Bottom,VerticalAlign::Baseline]);
     assert!(BoxTree::from_style(&style).unsupported);
 }
+
+#[test]
+fn block_border_box_edges_are_reserved_and_painted_once() {
+    for (sizing,w,h) in [("content-box",124,104),("border-box",100,80)] {
+        let html=format!("<style>body{{margin:0}}.box{{box-sizing:{sizing};width:100px;height:80px;padding:10px;border:2px solid #456789;background:#123456}}</style><div class=box>A</div><p>Z</p>");
+        let style=kobo_web_document::parse_basic_style_tree(html.as_bytes(),&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+        let (commands,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
+        assert!(stats.skips.is_empty(),"{:?}",stats.skips);
+        let background=commands.iter().find_map(|c|match c{Command::Fill{rect,color:Rgb(0x12,0x34,0x56),..}=>Some(*rect),_=>None}).unwrap();
+        assert_eq!((background.width,background.height),(w,h),"{sizing} {background:?}");
+        let borders:Vec<_>=commands.iter().filter_map(|c|match c{Command::Fill{rect,color:Rgb(0x45,0x67,0x89),..}=>Some(*rect),_=>None}).collect();
+        assert_eq!(borders.len(),4);
+        let bg_index=commands.iter().position(|c|matches!(c,Command::Fill{color:Rgb(0x12,0x34,0x56),..})).unwrap();
+        assert!(commands.iter().enumerate().all(|(i,c)|!matches!(c,Command::Fill{color:Rgb(0x45,0x67,0x89),..})||i>bg_index));
+        assert!(borders.iter().all(|r|r.x>=background.x&&r.y>=background.y&&r.x+r.width as i32<=background.x+w as i32&&r.y+r.height as i32<=background.y+h as i32),"{borders:?}");
+        let glyph=commands.iter().find_map(|c|match c{Command::GlyphRun{layout,..}=>Some(layout),_=>None}).unwrap();
+        assert_eq!((glyph.x-background.x,glyph.y-background.y),(12,12));
+    }
+}

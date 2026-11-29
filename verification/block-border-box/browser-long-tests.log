@@ -1,0 +1,42 @@
+
+running 1 test
+test tests::painted_links_open_by_touch_at_every_zoom ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 25.70s
+
+
+running 1 test
+test tests::painted_page_journey_keeps_native_reader_and_scoped_links ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 4.22s
+
+
+running 1 test
+test tests::zoom_anchor_is_a_source_byte_not_a_reflowed_line_number ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 11.82s
+
+
+running 1 test
+test tests::zoom_at_document_start_keeps_the_top_margin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 6.41s
+
+
+running 1 test
+test tests::zoom_controls_live_in_a_deliberate_panel_not_the_browsing_row ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 2.06s
+
+
+running 1 test
+test tests::zoom_panel_controls_fit_portrait_and_landscape_at_all_text_sizes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 1.50s
+
+
+running 1 test
+test tests::zoom_reflows_around_the_source_glyph_instead_of_jumping_to_top ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 6.33s
+
