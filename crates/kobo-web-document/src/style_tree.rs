@@ -3726,11 +3726,13 @@ mod tests {
             None
         );
         assert!(!cleared.unsupported);
+        // A single url() layer is supported now (bg_image lane).
+        assert!(!tree("<p style='background:url(x)'>Text</p>", &[]).unsupported);
         for value in [
-            "url(x)",
             "red no-repeat",
             "linear-gradient(red, blue)",
             "red padding-box",
+            "url(x) padding-box",
         ] {
             assert!(tree(&format!("<p style='background:{value}'>Text</p>"), &[]).unsupported);
         }
