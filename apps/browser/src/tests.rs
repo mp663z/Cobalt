@@ -3431,3 +3431,29 @@ fn python_numbers_native_section_fits_colour_panel() {
         r.action(action_id("next-page"));
     }
 }
+
+#[test]
+fn native_quote_and_table_colour_fragments_fit_real_font() {
+    let metrics=DisplayMetrics{width:1264,height:1680,pixels_per_inch:300,..kobo_ui::CLARA_BW_METRICS};
+    kobo_text::install(metrics).unwrap();
+    let text="A coloured quote with punctuation. Numbers¶ AVo To fi and café.";
+    for split in text.char_indices().skip(1).map(|(at,_)|at) {
+        let spans=vec![kobo_ui::RichTextSpan{start:split,end:text.len(),presentation:kobo_ui::TextPresentation{foreground:Some([0,0,238]),..Default::default()}}];
+        for node in [
+            kobo_ui::Node::Quote{id:kobo_ui::NodeId(1),depth:1,role:kobo_ui::QuoteRole::Body,text:text.into(),spans:spans.clone(),fold:None},
+            kobo_ui::Node::Table{id:kobo_ui::NodeId(1),weights:Vec::new(),rows:vec![kobo_ui::TableRow{header:false,cells:vec![text.into()],spans:vec![spans.clone()]}]},
+        ] {
+            let screen=kobo_ui::Screen::new(1,vec![node]);
+            assert!(kobo_web_layout::fits(&screen,&metrics),"split {split}: {:?}",screen.diagnostics(&metrics,&Chrome::measuring(true)).issues);
+            if split==2 && std::env::var_os("COBALT_PAGE_EVIDENCE").is_some() {
+                let mut surface=kobo_ui::Surface::new(metrics.width as usize,metrics.height as usize);
+                kobo_ui::render_all(&screen,&metrics,&Chrome::measuring(true),&(),&mut surface,None);
+                let kind=if matches!(screen.nodes[0],kobo_ui::Node::Quote{..}){"quote"}else{"table"};
+                use std::io::Write as _;
+                let mut file=std::fs::File::create(format!("/tmp/native-fragment-{kind}.ppm")).unwrap();
+                write!(file,"P6\n{} {}\n255\n",metrics.width,metrics.height).unwrap();
+                for index in 0..surface.pixels.len(){file.write_all(&surface.rgb_at(index).unwrap()).unwrap();}
+            }
+        }
+    }
+}

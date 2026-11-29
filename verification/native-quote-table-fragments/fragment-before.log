@@ -1,0 +1,18 @@
+
+running 1 test
+test tests::native_quote_and_table_colour_fragments_fit_real_font ... FAILED
+
+failures:
+
+---- tests::native_quote_and_table_colour_fragments_fit_real_font stdout ----
+
+thread 'tests::native_quote_and_table_colour_fragments_fit_real_font' panicked at apps/browser/src/tests.rs:3447:13:
+split 2: [LayoutIssue { severity: Error, node: Some(NodeId(1)), kind: TextOverflow, rect: Some(Rect { x: 129, y: 106, width: 1027, height: 46 }) }]
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::native_quote_and_table_colour_fragments_fit_real_font
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 333 filtered out; finished in 0.14s
+

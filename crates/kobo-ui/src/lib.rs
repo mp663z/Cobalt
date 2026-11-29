@@ -7156,7 +7156,7 @@ fn layout_table_cell(layout:&mut Layout,id:NodeId,rect:Rect,header:bool,text:&st
             if end<=cursor||end>to||!text.is_char_boundary(end){break;}
             let before=measure_text_in(&text[from..cursor],size,face).0;
             let through=measure_text_in(&text[from..end],size,face).0;
-            layout.nodes.push(LayoutNode{id,rect:Rect{x:rect.x.saturating_add(before),y:rect.y.saturating_add(line as i32*size.line_height_in(face)),width:through.saturating_sub(before),height:size.line_height_in(face)},kind:LayoutKind::ColouredTableText(header,style),text_lines:vec![text[cursor..end].to_owned()]});
+            layout.nodes.push(LayoutNode{id,rect:Rect{x:rect.x.saturating_add(before),y:rect.y.saturating_add(line as i32*size.line_height_in(face)),width:through.saturating_sub(before).max(measure_text_in(&text[cursor..end],size,face).0),height:size.line_height_in(face)},kind:LayoutKind::ColouredTableText(header,style),text_lines:vec![text[cursor..end].to_owned()]});
             cursor=end;
         }
     }
@@ -7807,7 +7807,7 @@ fn layout_node(
                         let through=measure_text_in(&text[from..end],size,prose).0;
                         layout.nodes.push(LayoutNode{id:*id,rect:Rect{
                             x:text_x.saturating_add(before),y:y.saturating_add(top).saturating_add(line as i32*size.line_height_in(prose)),
-                            width:through.saturating_sub(before),height:size.line_height_in(prose)},
+                            width:through.saturating_sub(before).max(measure_text_in(&text[cursor..end],size,prose).0),height:size.line_height_in(prose)},
                             kind:LayoutKind::ColouredQuoteText(*role,style),text_lines:vec![text[cursor..end].to_owned()]});
                         cursor=end;
                     }
