@@ -1,0 +1,2 @@
+4.781576866s truncated=true unsupported=true nodes=18771
+StyleDiagnostics { first: Some(DroppedAttributes), counts: [0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 97, 231, 4, 1783, 0, 0, 0, 0, 0, 7455, 0], input_bytes: 1266204, dom_nodes: 18787, retained_nodes: 18771, dropped_attributes: 1, inert_data_attributes: 0, dropped_text: false, retained_inline_sheet_href_bytes: 0, retained_resource_attr_bytes: 0, expanded_declarations: 2256, match_attempts: 3126882 }

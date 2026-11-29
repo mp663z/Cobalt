@@ -834,21 +834,21 @@ fn parse_style_tree_in(
                     && (i == 0 || !ident(hay[i - 1]))
                     && hay.get(i + needle.len()).map_or(true, |&b| !ident(b))
             });
-            !sheets.iter().any(|sheet| hit(sheet))
+            !sheets.iter().any(|sheet| sheet.contains(&b'\\') || hit(sheet))
                 && !nodes.iter().any(|node| match &node.data {
                     dom::Data::Text(text) => {
-                        node.parent.is_some_and(|p| matches!(&nodes[p].data, dom::Data::Element { name, .. } if &*name.local == "style")) && hit(text.as_bytes())
+                        node.parent.is_some_and(|p| matches!(&nodes[p].data, dom::Data::Element { name, .. } if &*name.local == "style")) && (text.as_bytes().contains(&b'\\') || hit(text.as_bytes()))
                     }
                     _ => false,
                 })
         });
     if inert_only {
-        diagnostics.dropped_attributes = 0;
+        diagnostics.inert_data_attributes = diagnostics.dropped_attributes;
     }
-    if diagnostics.dropped_attributes > 0 {
+    if diagnostics.dropped_attributes > 0 && !inert_only {
         diagnostics.record(style_diagnostics::RefusalReason::DroppedAttributes);
     }
-    let dropped = dropped_text_flag || diagnostics.dropped_attributes > 0;
+    let dropped = dropped_text_flag || (diagnostics.dropped_attributes > 0 && !inert_only);
     diagnostics.dom_nodes = nodes.len();
     if warnings.contains(&Warning::NotUtf8)
         || std::str::from_utf8(input.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(input)).is_err()

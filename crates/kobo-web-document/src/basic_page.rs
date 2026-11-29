@@ -1602,7 +1602,7 @@ fn normalize_tables_and_presentational(input: &[u8]) -> (Vec<u8>, usize, usize) 
             }
             if tag.len() >= 7
                 && tag[1..].starts_with(b"select")
-                && matches!(tag.get(7), Some(b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'>'))
+                && matches!(tag.get(7), None | Some(b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'>'))
             {
                 let close = find_close(input, tag_end, b"select");
                 let inner = &input[tag_end + 1..close];

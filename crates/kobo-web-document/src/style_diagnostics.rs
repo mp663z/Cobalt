@@ -71,6 +71,7 @@ pub struct StyleDiagnostics {
     /// Style nodes retained before refusal. Not a faithful styled-DOM claim.
     pub retained_nodes: usize,
     pub dropped_attributes: usize,
+    pub inert_data_attributes: usize,
     pub dropped_text: bool,
     /// Bytes of oversize `data:text/css` link hrefs retained under an opt-in or measurement cap.
     pub retained_inline_sheet_href_bytes: usize,
@@ -104,6 +105,7 @@ impl StyleDiagnostics {
         self.input_bytes = earlier.input_bytes;
         self.dom_nodes = earlier.dom_nodes;
         self.dropped_attributes = earlier.dropped_attributes;
+        self.inert_data_attributes = earlier.inert_data_attributes;
         self.dropped_text = earlier.dropped_text;
         self.retained_inline_sheet_href_bytes = earlier.retained_inline_sheet_href_bytes;
         self.retained_resource_attr_bytes = earlier.retained_resource_attr_bytes;

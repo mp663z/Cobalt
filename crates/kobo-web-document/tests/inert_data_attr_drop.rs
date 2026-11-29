@@ -10,7 +10,7 @@ fn big() -> String { "v".repeat(3000) }
 #[test]
 fn unreferenced_data_attr_loss_is_inert_in_page_view() {
     let t = page("p{color:red}", &format!("data-mw='{}'", big()));
-    assert!(!t.truncated && t.diagnostics.dropped_attributes == 0);
+    assert!(!t.truncated && t.diagnostics.dropped_attributes == 1 && t.diagnostics.inert_data_attributes == 1);
 }
 #[test]
 fn name_prefix_of_a_longer_referenced_name_is_still_inert() {
@@ -35,4 +35,9 @@ fn non_data_oversize_and_count_cap_still_refuse() {
 fn default_entry_is_unchanged() {
     let html = format!("<!doctype html><span data-mw='{}'>x</span>", big());
     assert!(kobo_web_document::parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT).truncated);
+}
+
+#[test]
+fn escaped_sheet_references_keep_conservative_refusal() {
+    assert!(page(r"span[data-\6dw]{color:red}", &format!("data-mw='{}'", big())).truncated);
 }
