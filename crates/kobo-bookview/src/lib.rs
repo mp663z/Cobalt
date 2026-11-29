@@ -46,6 +46,7 @@ use std::time::{Duration, Instant};
 pub mod comic;
 pub mod illustrations;
 pub mod positions;
+pub mod shelf_book;
 
 use kobo_doc::{Block, Document, FORMULA_PICTURE_EM, FORMULA_PICTURE_PREFIX};
 use kobo_read::{Memory, Outcome, Reader};
