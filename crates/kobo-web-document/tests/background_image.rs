@@ -126,7 +126,6 @@ fn unsupported_image_values_still_paint_no_image() {
     for value in [
         "linear-gradient(red, blue)",
         "url(a.png), url(b.png)",
-        "url(a.png), none",
         "image-set(url(a.png) 1x)",
         "url(a\\\\b.png)",
     ] {
@@ -278,5 +277,97 @@ fn shorthand_refuses_multi_layer_gradient_var_and_unmodelled_parts() {
     ] {
         let (_, bad) = shorthand_decor(style);
         assert!(bad, "{style}");
+    }
+}
+
+fn node_p(tree: &kobo_web_document::style_tree::StyleTree) -> &kobo_web_document::style_tree::StyledNode {
+    tree.nodes.iter().find(|n| n.tag == "p").unwrap()
+}
+
+#[test]
+fn url_plus_transparent_gradient_layers_paint_only_the_url() {
+    for style in [
+        "background-image:url(\"triangle.svg\"), linear-gradient(transparent, transparent)",
+        "background-image:linear-gradient(to bottom, rgba(0,0,0,0) 0%, transparent 100%), url(triangle.svg)",
+        "background-image:url(triangle.svg),linear-gradient(180deg,rgba(255 255 255 / 0),rgb(1 2 3 / 0%)),none",
+    ] {
+        let (tree, bad) = shorthand_decor(&style.replace('"', ""));
+        let tree = tree.unwrap();
+        assert!(!bad, "{style}");
+        assert_eq!(tree.bg_urls, vec!["triangle.svg".to_owned()], "{style}");
+        assert_ne!(node_p(&tree).style.decor.image, 0, "{style}");
+    }
+}
+
+#[test]
+fn shorthand_url_plus_transparent_gradient_layers() {
+    let (tree, bad) = shorthand_decor(
+        "background:url(a.svg) no-repeat 2px 3px/10px 12px, linear-gradient(transparent, transparent) #00f",
+    );
+    let tree = tree.unwrap();
+    assert!(!bad);
+    let p = node_p(&tree);
+    assert_eq!(p.style.background_color, Some(0x00_00_ff));
+    let spec = p.style.decor.bg;
+    assert_eq!((spec.repeat_x, spec.repeat_y), (false, false));
+    assert_eq!((spec.x, spec.y), (Pos::Px(2), Pos::Px(3)));
+    assert_eq!(spec.size, Size::Explicit(Dim::Px(10), Dim::Px(12)));
+    let (tree, bad) = shorthand_decor("background:linear-gradient(transparent,transparent) repeat-x, url(b.svg) center");
+    assert!(!bad);
+    assert_ne!(node_p(&tree.unwrap()).style.decor.image, 0);
+}
+
+#[test]
+fn only_provably_transparent_extra_layers_are_accepted() {
+    for style in [
+        "background-image:url(a.svg),url(b.svg)",
+        "background-image:url(a.svg),linear-gradient(red,transparent)",
+        "background-image:url(a.svg),linear-gradient(transparent,rgba(0,0,0,0.5))",
+        "background-image:url(a.svg),linear-gradient(transparent)",
+        "background-image:url(a.svg),radial-gradient(transparent,transparent)",
+        "background-image:url(a.svg),linear-gradient(transparent,var(--c))",
+        "background-image:linear-gradient(transparent,transparent)",
+        "background-image:url(a.svg),image-set(url(b.png) 1x)",
+        "background:url(a.svg),linear-gradient(red,blue)",
+        "background:url(a.svg) #fff,linear-gradient(transparent,transparent)",
+        "background:url(a.svg),url(b.svg)",
+        "background:url(a.svg),linear-gradient(transparent,transparent) fixed",
+        "background:url(a.svg),red",
+    ] {
+        let (_, bad) = shorthand_decor(style);
+        assert!(bad, "{style}");
+    }
+}
+
+#[test]
+fn per_layer_size_position_repeat_lists_apply_only_when_unambiguous() {
+    let ok = "background-image:url(a.svg),linear-gradient(transparent,transparent);background-size:10px 10px, 10px 10px;background-repeat:no-repeat,no-repeat;background-position:1px 1px,1px 1px";
+    let (tree, bad) = shorthand_decor(ok);
+    let tree = tree.unwrap();
+    assert!(!bad);
+    let spec = node_p(&tree).style.decor.bg;
+    assert_eq!(spec.size, Size::Explicit(Dim::Px(10), Dim::Px(10)));
+    assert!(!spec.repeat_x);
+    for style in [
+        "background-size:10px,20px",
+        "background-repeat:no-repeat,repeat",
+        "background-position:1px 1px,2px 2px",
+    ] {
+        let (_, bad) = shorthand_decor(style);
+        assert!(bad, "{style}");
+    }
+}
+
+#[test]
+fn url_with_transparent_gradient_layer_paints_exactly_one_image() {
+    for value in [
+        "url(a.png), linear-gradient(transparent, transparent)",
+        "url(a.png), none",
+    ] {
+        let (tree, commands) = page(&format!(
+            "<div style=\"height:10px;background-image:{value}\"></div>"
+        ));
+        assert_eq!(images(&commands), 1, "{value}");
+        assert_eq!(bg_requests::sources(&tree), vec!["a.png"], "{value}");
     }
 }

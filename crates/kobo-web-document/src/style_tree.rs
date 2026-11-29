@@ -5389,6 +5389,70 @@ fn parse_url_item(item: &str) -> Option<&str> {
         .then_some(target)
 }
 
+/// True for `transparent` and for rgb/rgba/hsl/hsla functions whose alpha is
+/// exactly zero (comma, space or slash separated).
+fn is_transparent_color(token: &str) -> bool {
+    if token == "transparent" {
+        return true;
+    }
+    let Some((name, rest)) = token.split_once('(') else {
+        return false;
+    };
+    let Some(inner) = rest.strip_suffix(')') else {
+        return false;
+    };
+    if !matches!(name, "rgb" | "rgba" | "hsl" | "hsla") || inner.contains('(') {
+        return false;
+    }
+    let parts: Vec<&str> = inner
+        .split(|c: char| c == ',' || c == '/' || c.is_ascii_whitespace())
+        .filter(|part| !part.is_empty())
+        .collect();
+    let [_, _, _, alpha] = parts.as_slice() else {
+        return false;
+    };
+    let alpha = alpha.strip_suffix('%').unwrap_or(alpha);
+    alpha.parse::<f32>().is_ok_and(|a| a == 0.0)
+}
+
+/// One `linear-gradient(...)` whose every colour stop is provably fully
+/// transparent, so painting it changes nothing. Anything else is `false`.
+fn is_transparent_gradient(item: &str) -> bool {
+    let lower = item.to_ascii_lowercase();
+    let Some(inner) = lower
+        .strip_prefix("linear-gradient(")
+        .and_then(|rest| rest.strip_suffix(')'))
+    else {
+        return false;
+    };
+    let mut stops = 0;
+    for (at, part) in split_bg_layers(inner).into_iter().enumerate() {
+        let tokens = split_bg_tokens(part);
+        let Some((first, rest)) = tokens.split_first() else {
+            return false;
+        };
+        let angle = first.ends_with("deg")
+            || first.ends_with("turn")
+            || first.ends_with("rad")
+            || first.ends_with("grad");
+        if at == 0 && (*first == "to" || angle) {
+            continue;
+        }
+        let place = |t: &&str| {
+            t.strip_suffix('%')
+                .or_else(|| t.strip_suffix("px"))
+                .unwrap_or(t)
+                .parse::<f32>()
+                .is_ok()
+        };
+        if !is_transparent_color(first) || rest.len() > 1 || !rest.iter().all(place) {
+            return false;
+        }
+        stops += 1;
+    }
+    stops >= 2
+}
+
 /// Whitespace tokens of a shorthand, split outside parentheses and quotes, with
 /// a `/` outside them as its own token.
 fn split_bg_tokens(value: &str) -> Vec<&str> {
@@ -5421,13 +5485,71 @@ fn split_bg_tokens(value: &str) -> Vec<&str> {
     out
 }
 
+/// `background:` with exactly one `url()` layer, plus any layers that are
+/// fully transparent gradients (they paint nothing). A colour may only sit in
+/// the last layer, as CSS requires.
+fn background_shorthand_image(authored: &str) -> Option<Declared> {
+    let layers = split_bg_layers(authored);
+    if layers.len() > 4 {
+        return None;
+    }
+    let last = layers.len() - 1;
+    let mut url_layer = None;
+    let mut out_color = None;
+    for (at, layer) in layers.iter().enumerate() {
+        if layer.to_ascii_lowercase().contains("url(") {
+            if url_layer.replace(at).is_some() {
+                return None;
+            }
+            continue;
+        }
+        // A gradient layer: the gradient plus optional repeat, position and
+        // size tokens (inert here), and a colour only if it is the last layer.
+        let mut gradient = false;
+        for token in split_bg_tokens(layer) {
+            let lower = token.to_ascii_lowercase();
+            if lower.starts_with("linear-gradient(") {
+                if gradient || !is_transparent_gradient(token) {
+                    return None;
+                }
+                gradient = true;
+            } else if token == "/"
+                || matches!(lower.as_str(), "repeat" | "repeat-x" | "repeat-y" | "no-repeat")
+                || parse_bg_pos_token(&lower).is_some()
+                || parse_bg_dim(&lower).is_some()
+                || matches!(lower.as_str(), "cover" | "contain")
+            {
+            } else if at == last && out_color.is_none() {
+                out_color = Some(match lower.as_str() {
+                    "transparent" => Value::BackgroundColor(None),
+                    "currentcolor" => Value::BackgroundCurrentColor,
+                    _ => Value::BackgroundColor(Some(opaque_color(&lower)?)),
+                });
+            } else {
+                return None;
+            }
+        }
+        if !gradient {
+            return None;
+        }
+    }
+    let url_at = url_layer?;
+    let mut out = shorthand_url_layer(layers[url_at], url_at == last)?;
+    for (property, value) in &mut out {
+        if *property == Property::BackgroundLayers {
+            *value = Value::BackgroundLayers(u8::try_from(layers.len()).ok()?);
+        }
+    }
+    if let Some(color) = out_color {
+        out.push((Property::BackgroundColor, color));
+    }
+    Some(out)
+}
+
 /// `background:` with one `url()` layer: image, repeat, position, `/ size` and
 /// colour. Anything else (extra layers, gradients, var(), attachment, origin,
 /// clip, stray tokens) is `None`, so the declaration stays unsupported.
-fn background_shorthand_image(authored: &str) -> Option<Declared> {
-    if split_bg_layers(authored).len() != 1 {
-        return None;
-    }
+fn shorthand_url_layer(authored: &str, allow_color: bool) -> Option<Declared> {
     let (mut url, mut color, mut slash) = (None, None, false);
     let (mut repeat, mut pos, mut size) = (Vec::new(), Vec::new(), Vec::new());
     for token in split_bg_tokens(authored) {
@@ -5449,7 +5571,7 @@ fn background_shorthand_image(authored: &str) -> Option<Declared> {
             repeat.push(lower);
         } else if !slash && parse_bg_pos_token(&lower).is_some() {
             pos.push(lower);
-        } else if color.is_none() {
+        } else if color.is_none() && allow_color {
             color = Some(match lower.as_str() {
                 "transparent" => Value::BackgroundColor(None),
                 "currentcolor" => Value::BackgroundCurrentColor,
@@ -5586,22 +5708,39 @@ fn parse_bg_repeat(value: &str) -> Option<(bool, bool)> {
     }
 }
 
+/// A per-layer comma list for size, position or repeat. Which layer holds the
+/// url() is decided by a different declaration, so a list is accepted only
+/// when every entry parses to the same value (any index then agrees).
+fn bg_list_agree<T: PartialEq>(value: &str, parse: fn(&str) -> Option<T>) -> Option<T> {
+    let items = split_bg_layers(value);
+    if items.len() > 4 {
+        return None;
+    }
+    let first = parse(items[0])?;
+    for item in &items[1..] {
+        if parse(item)? != first {
+            return None;
+        }
+    }
+    Some(first)
+}
+
 /// `background-image` (one `url()` layer, or every layer `none`),
 /// `background-size`, `-position`, `-repeat`, and `background-clip`'s list.
 /// `authored` is `value` in its original case, for URLs.
 fn background_layers(name: &str, value: &str, authored: &str) -> Option<Declared> {
     match name {
         "background-size" => {
-            return parse_bg_size(value)
+            return bg_list_agree(value, parse_bg_size)
                 .map(|size| vec![(Property::BackgroundSize, Value::BackgroundSize(size))]);
         }
         "background-position" => {
-            return parse_bg_position(value).map(|(x, y)| {
+            return bg_list_agree(value, parse_bg_position).map(|(x, y)| {
                 vec![(Property::BackgroundPosition, Value::BackgroundPosition(x, y))]
             });
         }
         "background-repeat" => {
-            return parse_bg_repeat(value).map(|(x, y)| {
+            return bg_list_agree(value, parse_bg_repeat).map(|(x, y)| {
                 vec![(Property::BackgroundRepeat, Value::BackgroundRepeat(x, y))]
             });
         }
@@ -5625,15 +5764,25 @@ fn background_layers(name: &str, value: &str, authored: &str) -> Option<Declared
                 (Property::BackgroundImageUrl, Value::BackgroundImage(0)),
             ]);
         }
-        // One url() layer only; a list that mixes in anything else stays unsupported.
-        if let [item] = items.as_slice() {
-            let id = bg_url_intern(parse_url_item(item)?)?;
-            return Some(vec![
-                (Property::BackgroundLayers, Value::BackgroundLayers(1)),
-                (Property::BackgroundImageUrl, Value::BackgroundImage(id)),
-            ]);
+        // Exactly one url() layer; every other layer must paint nothing
+        // (`none` or a fully transparent gradient). Anything else stays unsupported.
+        let mut url = None;
+        for item in &items {
+            if item.eq_ignore_ascii_case("none") || is_transparent_gradient(item) {
+                continue;
+            }
+            if url.replace(parse_url_item(item)?).is_some() {
+                return None;
+            }
         }
-        return None;
+        let id = bg_url_intern(url?)?;
+        return Some(vec![
+            (
+                Property::BackgroundLayers,
+                Value::BackgroundLayers(u8::try_from(items.len()).ok()?),
+            ),
+            (Property::BackgroundImageUrl, Value::BackgroundImage(id)),
+        ]);
     }
     let items: Vec<&str> = value.split(',').map(str::trim).collect();
     if items.is_empty() || items.len() > 4 {
