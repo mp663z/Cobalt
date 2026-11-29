@@ -13,3 +13,8 @@ its second line; child fill and row decoration stay coherent. Synthetic font
 test asserts baseline equality and nested-table fallback remains tested.
 HN host pixels/census unchanged30/4/30/4,30bitmaps4pages,skips{},no truncation.
 Local z ARM6123244B,+672from997a6c94. No globalprofile/device/performance claim.
+
+Follow-up atf073878f: all153shared integrations pass1037tests,15ignored.
+Full browser318pass9ignored in split exact runs. Actual-app HN Page route passed
+with90s diagnostic callback allowance; app-hn.png and app-hn-second.png inspected
+for arrows/readable rows and1/4to2/4 navigation. Not default latency/device proof.
