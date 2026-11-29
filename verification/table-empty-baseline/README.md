@@ -11,3 +11,8 @@ Inspected host.png content-edge baseline and HN pixels. HN top-align fallback
 count drops4to2 through supported empty cells, not counter deletion. Other
 categories30background4border30minwidth stay,30bitmaps4pages,skips{},no truncation.
 Local z ARM6124140B,+160vs1830bcf6. No profile/device/performance claim.
+
+Full followup at7b9a9d34:153shared integration suites1040pass15ignored.
+Browser split exact327tests318pass9ignored. Live actual-app HN Page route
+passes; inspected app-hn.png and app-hn-second.png for readable rows/arrows
+and1of4to2of4 navigation.90sdiagnostic callback, not default/device latency.
