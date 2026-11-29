@@ -1,0 +1,798 @@
+   Compiling kobo-web-document v0.1.0 (/home/sandbox/cb/measure-basic/crates/kobo-web-document)
+warning: unused import: `html5ever::tendril::TendrilSink`
+    --> crates/kobo-web-document/src/css.rs:3989:9
+     |
+3989 |     use html5ever::tendril::TendrilSink;
+     |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     |
+     = note: `#[warn(unused_imports)]` on by default
+
+warning: unused attribute
+    --> crates/kobo-web-document/src/box_tree.rs:2718:5
+     |
+2718 |     #[must_use]
+     |     ^^^^^^^^^^^ help: remove this attribute
+     |
+note: attribute also specified here
+    --> crates/kobo-web-document/src/box_tree.rs:2713:5
+     |
+2713 |     #[must_use]
+     |     ^^^^^^^^^^^
+     = warning: this was previously accepted by the compiler but is being phased out; it will become a hard error in a future release!
+     = note: `#[warn(unused_attributes)]` on by default
+
+warning: variable does not need to be mutable
+   --> crates/kobo-web-document/src/basic_page.rs:202:13
+    |
+202 |         let mut margin = |s: &mut Self, m: Margin| -> Option<i64> {
+    |             ----^^^^^^
+    |             |
+    |             help: remove this `mut`
+    |
+    = note: `#[warn(unused_mut)]` on by default
+
+warning: unused variable: `node`
+    --> crates/kobo-web-document/src/basic_page.rs:1088:13
+     |
+1088 |         let node = &self.tree.boxes[index];
+     |             ^^^^ help: if this is intentional, prefix it with an underscore: `_node`
+     |
+     = note: `#[warn(unused_variables)]` on by default
+
+warning: variable does not need to be mutable
+   --> crates/kobo-web-document/src/basic_page.rs:728:25
+    |
+728 |                     let mut measurable = true;
+    |                         ----^^^^^^^^^^
+    |                         |
+    |                         help: remove this `mut`
+
+warning: method `flex_units_shadow` is never used
+   --> crates/kobo-web-document/src/box_tree.rs:827:8
+    |
+603 | impl BoxTree {
+    | ------------ method in this implementation
+...
+827 |     fn flex_units_shadow(&self, container: usize, content_width: u32, legacy: &Option<Vec<i64>>) {
+    |        ^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` on by default
+
+warning: methods `paint_structure_valid` and `paint_structure_valid_with` are never used
+    --> crates/kobo-web-document/src/box_tree.rs:2606:19
+     |
+2324 | impl BoxTree {
+     | ------------ methods in this implementation
+...
+2606 |     pub(crate) fn paint_structure_valid(&self, limit: usize) -> bool {
+     |                   ^^^^^^^^^^^^^^^^^^^^^
+...
+2613 |     pub(crate) fn paint_structure_valid_with(&self, limit: usize, allow_float_kernel: bool) -> bool {
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: multiple methods are never used
+    --> crates/kobo-web-document/src/css.rs:1773:19
+     |
+1768 | impl Selector {
+     | ------------- methods in this implementation
+...
+1773 |     pub(crate) fn matches_checked(&self, nodes: &[Node], handle: Handle) -> Option<bool> {
+     |                   ^^^^^^^^^^^^^^^
+...
+1776 |     pub(crate) fn matches_checked_scoped(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+1791 |     pub(crate) fn matches_checked_scoped_budget(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1813 |     pub(crate) fn matches_checked_target(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^
+...
+1840 |     fn has_context_wrapper(&self) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^
+...
+1855 |     fn raw_dependencies_satisfied(&self, target: Option<Option<Handle>>) -> bool {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1925 |     pub(crate) fn matches_originating_checked(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1933 |     pub(crate) fn matches_originating_checked_scoped(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1941 |     pub(crate) fn matches_originating_checked_scoped_budget(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1976 |     pub(crate) fn is_extended(&self) -> bool {
+     |                   ^^^^^^^^^^^
+
+warning: function `preorder` is never used
+    --> crates/kobo-web-document/src/css.rs:3990:8
+     |
+3990 |     fn preorder(nodes: &[Node], at: Handle, out: &mut Vec<Handle>) {
+     |        ^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9635:65
+     |
+9635 |                 .matches_checked_scoped_budget(&n, id(&n, "s"), &mut EXT_FUEL, None, None),
+     |                                                                 ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+     = note: `#[warn(const_item_mutation)]` on by default
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9889:55
+     |
+9889 |                 .matches_checked_scoped_budget(&n, s, &mut EXT_FUEL, None, None),
+     |                                                       ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9895:55
+     |
+9895 |                 .matches_checked_scoped_budget(&n, s, &mut EXT_FUEL, None, None),
+     |                                                       ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9901:55
+     |
+9901 |                 .matches_checked_scoped_budget(&n, s, &mut EXT_FUEL, None, None),
+     |                                                       ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+    --> crates/kobo-web-document/src/css.rs:9907:55
+     |
+9907 |                 .matches_checked_scoped_budget(&n, s, &mut EXT_FUEL, None, None),
+     |                                                       ^^^^^^^^^^^^^
+     |
+     = note: each usage of a `const` item creates a new temporary
+     = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+    --> crates/kobo-web-document/src/css.rs:10:1
+     |
+10   | pub(crate) const EXT_FUEL: u32 = 4096;
+     | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10072:17
+      |
+10072 |                 &mut EXT_FUEL,
+      |                 ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10081:55
+      |
+10081 |                 .matches_checked_scoped_budget(&n, h, &mut EXT_FUEL, None, None),
+      |                                                       ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10097:55
+      |
+10097 |                 .matches_checked_scoped_budget(&n, h, &mut EXT_FUEL, None, None),
+      |                                                       ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10216:21
+      |
+10216 |                     &mut EXT_FUEL,
+      |                     ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: taking a mutable reference to a `const` item
+     --> crates/kobo-web-document/src/css.rs:10226:55
+      |
+10226 |                 .matches_checked_scoped_budget(&n, h, &mut EXT_FUEL, None, None),
+      |                                                       ^^^^^^^^^^^^^
+      |
+      = note: each usage of a `const` item creates a new temporary
+      = note: the mutable reference will refer to this temporary, not the original `const` item
+note: `const` item defined here
+     --> crates/kobo-web-document/src/css.rs:10:1
+      |
+10    | pub(crate) const EXT_FUEL: u32 = 4096;
+      | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: unused variable: `i`
+    --> crates/kobo-web-document/src/style_tree.rs:7306:14
+     |
+7306 |         let (i, n) = t
+     |              ^ help: if this is intentional, prefix it with an underscore: `_i`
+
+warning: methods `matches_originating_checked` and `matches_originating_checked_scoped` are never used
+    --> crates/kobo-web-document/src/css.rs:1925:19
+     |
+1768 | impl Selector {
+     | ------------- methods in this implementation
+...
+1925 |     pub(crate) fn matches_originating_checked(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+1933 |     pub(crate) fn matches_originating_checked_scoped(
+     |                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+warning: function `original_panic_now_unknown_S_skips_tail_nested_oversize` should have a snake case name
+    --> crates/kobo-web-document/src/css.rs:7791:8
+     |
+7791 |     fn original_panic_now_unknown_S_skips_tail_nested_oversize() {
+     |        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ help: convert the identifier to snake case (notice the capitalization): `original_panic_now_unknown_s_skips_tail_nested_oversize`
+     |
+     = note: `#[warn(non_snake_case)]` on by default
+
+warning: `kobo-web-document` (lib) generated 9 warnings (run `cargo fix --lib -p kobo-web-document` to apply 4 suggestions)
+warning: `kobo-web-document` (lib test) generated 18 warnings (5 duplicates)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 9.25s
+     Running unittests src/lib.rs (target/debug/deps/kobo_web_document-92120934ac028e89)
+
+running 459 tests
+test basic_bidi::tests::css_override_reverses_latin_without_reversing_source ... ok
+test basic_bidi::tests::ancestor_override_stays_open_across_style_leaves ... ok
+test basic_bidi::tests::isolate_keeps_digits_with_its_inline_direction ... ok
+test basic_bidi::tests::nested_isolate_closes_before_surrounding_text ... ok
+test basic_bidi::tests::rtl_reorders_hebrew_but_preserves_latin_and_digits ... ok
+test basic_bidi::tests::paired_neutrals_resolve_rtl_for_mirrored_paint ... ok
+test basic_bidi::tests::source_leaf_identity_survives_visual_reordering ... ok
+test basic_bidi::tests::wrapped_lines_are_reordered_independently ... ok
+test basic_page::basic_breaker_collapses_inter_word_space ... ok
+test basic_page::hgeom_tests::auto_margins_split_free_space ... ok
+test basic_page::hgeom_tests::cap_below_content_does_not_fire_and_one_sided_auto_absorbs ... ok
+test basic_page::hgeom_tests::max_width_cap_recenters ... ok
+test basic_page::hgeom_tests::over_wide_content_overruns_the_right_margin ... ok
+test basic_page::media_eval_tests::media_width_verdicts_at_basic_viewport ... ok
+test basic_text::tests::an_overwide_cluster_keeps_its_zero_advance_continuation ... ok
+test basic_page::media_eval_tests::media_prefilter_drops_false_blocks_and_keeps_true_ones ... ok
+test basic_text::tests::only_overwide_words_break_inside ... ok
+test basic_text::tests::pre_final_newline_does_not_add_an_empty_line ... ok
+test basic_text::tests::pre_retains_blank_lines_indentation_and_tabs ... ok
+test basic_text::tests::unicode_and_source_run_identity_survive ... ok
+test basic_text::tests::whitespace_collapses_across_style_boundaries ... ok
+test basic_text::tests::words_move_whole_and_spaces_are_not_doubled ... ok
+test basic_text::tests::zero_advance_marks_do_not_disappear ... ok
+test basic_text_paint::tests::chromatic_text_keeps_authored_rgb_even_above_neutral_floor ... ok
+test basic_text_paint::tests::collapsed_space_maps_back_to_the_source_whitespace_character ... ok
+test basic_text_paint::tests::cursor_remeasurement_and_absent_collapsed_space_stay_on_boundaries ... ok
+test basic_text_paint::tests::light_text_on_light_paper_is_darkened ... ok
+test bg_image::tests::device_scale_scales_the_tile_and_invalid_bitmaps_paint_nothing ... ok
+test bg_image::tests::no_repeat_places_the_tile_by_position ... ok
+test bg_image::tests::repeat_covers_the_area_and_stays_inside_it_and_the_clip ... ok
+test bg_image::tests::straight_alpha_blends_and_zero_alpha_is_untouched ... ok
+test bg_image::tests::tile_sizes_follow_css ... ok
+test box_tree::float_kernel_tests::cleared_block_y_equals_float_height_but_is_degenerate_with_plain_stacking ... ok
+test box_tree::float_kernel_tests::admitted_float_layout_is_refused_by_the_paint_gate ... ok
+test box_tree::float_kernel_tests::explicit_parent_height_moves_next_block_to_it ... ok
+test box_tree::float_kernel_tests::kernel_layout_numbers_match_recorded_chrome_xwh_and_y ... ok
+test box_tree::float_kernel_tests::no_float_declaration_keeps_normal_flow_identity ... ok
+test box_tree::float_kernel_tests::short_parent_overflow_is_layout_admitted_but_paint_refused_by_default_gate ... ok
+test box_tree::float_kernel_tests::two_kernels_in_one_tree_are_refused ... ok
+test box_tree::float_kernel_tests::everything_outside_the_kernel_is_refused ... ok
+test box_tree::float_kernel_tests::variant_b_negative_shapes_are_refused ... ok
+test box_tree::float_kernel_tests::variant_b_uncleared_float_layout_differs_from_stacking ... ok
+test box_tree::float_kernel_tests::variant_c_right_float_x_is_parent_right_edge ... ok
+test box_tree::float_kernel_tests::variant_d_kernel_predicate_isolated_float32_hole ... ok
+test box_tree::float_kernel_tests::variant_e1_exemptions_do_not_leak_outside_the_kernel ... ok
+test box_tree::float_kernel_tests::variant_e1_zero_height_clear_layout_and_exemptions ... ok
+test box_tree::float_kernel_tests::variant_d_kernel_gate_requires_whole_px_percent ... ok
+test box_tree::float_kernel_tests::variant_e1_zero_height_negatives_stay_refused ... ok
+test box_tree::percent_guard_tests::height_pass_audit_isolated_hole_fraction_exact ... ok
+test box_tree::percent_guard_tests::known_refusals_and_admissions ... ok
+test box_tree::percent_guard_tests::width_pass_refuses_fractional_percent_and_keeps_exact ... ok
+test box_tree::tests::adjoining_margin_equation_handles_positive_negative_and_zero ... ok
+test box_tree::tests::all_inline_children_stay_in_inline_formatting_context ... ok
+test box_tree::tests::auto_block_height_contains_definite_children_but_not_indefinite_percent ... ok
+test box_tree::tests::block_inside_inline_is_explicitly_unsupported ... ok
+test box_tree::tests::block_width_edges_auto_margins_and_direction ... ok
+test box_tree::tests::border_box_height_subtracts_vertical_padding_without_underflow ... ok
+test box_tree::tests::border_box_width_excludes_nonnegative_edges ... ok
+test box_tree::tests::css_2_2_block_width_with_zero_edges ... ok
+test box_tree::tests::definite_height_does_not_guess_auto_or_indefinite_percent ... ok
+test box_tree::tests::definite_sibling_stack_stops_at_first_unknown ... ok
+test box_tree::tests::hidden_subtree_has_no_boxes_or_text ... ok
+test box_tree::tests::horizontal_margins_and_anonymous_blocks_reset_noninherited_values ... ok
+test box_tree::tests::img_becomes_an_image_box_with_its_facts ... ok
+test box_tree::tests::inline_block_width_is_not_guessed ... ok
+test box_tree::tests::measured_direct_text_receives_content_origin_without_background_permission ... ok
+test box_tree::tests::measured_text_height_does_not_turn_background_only_pass_into_text_paint ... ok
+test box_tree::tests::mixed_children_get_anonymous_blocks_in_dom_order ... ok
+test box_tree::tests::normalization_rejects_bad_graphs_atomically ... ok
+test box_tree::tests::normalized_wrappers_keep_sources_order_and_width_geometry ... ok
+test box_tree::tests::padding_changes_content_width_and_x_without_stealing_margin ... ok
+test box_tree::tests::root_children_keep_their_top_margin_and_nested_first_margins_collapse ... ok
+test box_tree::tests::source_exemption_is_only_exact_generated_anonymous_wrapper ... ok
+test box_tree::tests::vertical_padding_moves_content_and_siblings_without_margin_collapse ... ok
+test box_tree::tests::vertical_pass_positions_only_definite_block_subtrees ... ok
+test box_tree::tests::vertical_pass_rejects_unknown_height_and_parent_child_collapse ... ok
+test box_tree::tests::vertical_percentage_margin_uses_containing_width_and_auto_zero ... ok
+test box_tree::tests::width_position_is_known_only_on_block_paths ... ok
+test box_tree::tests::widths_follow_nearest_block_content_width ... ok
+test computed_style::tests::css_wide_keywords_resolve_per_property ... ok
+test computed_style::tests::display_is_not_inherited_but_color_is ... ok
+test computed_style::tests::font_size_inherits_and_css_wide_keywords_keep_their_scope ... ok
+test computed_style::tests::height_is_not_inherited_without_a_declaration ... ok
+test computed_style::tests::importance_origin_specificity_and_order_are_distinct ... ok
+test computed_style::tests::revert_uses_lower_origin_not_earlier_same_origin ... ok
+test computed_style::tests::width_defaults_auto_and_inherits_only_when_requested ... ok
+test css::adjacent_has_tests::browser_truth ... ok
+test css::adjacent_has_tests::candidate_position_none_preflight_and_error_before_later_true ... ok
+test css::adjacent_has_tests::exact_full_scan_repeat_preguard_and_fuel_before_lookup ... ok
+test css::adjacent_has_tests::first_candidate_false_blocks_later_true_unknown_and_unvisited_irrelevant ... ok
+test css::adjacent_has_tests::grammar_rank_flags_bounds ... ok
+test css::adjacent_has_tests::local_selfparent_and_parent_as_next_identity_duplicate_detached ... ok
+test css::attribution_harness::corpus_refused_selector_attribution ... ignored, measurement harness; run explicitly
+test css::checked_structural_correction_tests::both_directions_typed_structural_unknown_through_not_where_and_has ... ok
+test css::checked_structural_correction_tests::detached_invalid_parent_missing_member_text_other_fuel_and_gates ... ok
+test css::checked_structural_correction_tests::invalid_before_after_unknown_tail_both_compound_and_later_valid_true ... ok
+test css::checked_structural_correction_tests::original_panic_now_unknown_S_skips_tail_nested_oversize ... ok
+test css::checked_structural_correction_tests::sibling_combinator_visited_invalid_and_position_membership ... ok
+test css::child_has_bounded_tests::browser_match_actual_html_oracle ... ok
+test css::child_has_bounded_tests::candidate_index_not_anchor_position_repeat_actualcost_and_immediate_error ... ok
+test css::child_has_bounded_tests::every_wrapper_dependency_order_preflight_before_false_and_same_target ... ok
+test css::child_has_bounded_tests::exact_non_element_failed_search_oversize_and_left_error_pins ... ok
+test css::child_has_bounded_tests::genuine_invalid_unknown_then_true_false_parent_mismatch_and_detached ... ok
+test css::child_has_bounded_tests::grammar_whole_refusal_flags_rank_and_bounds ... ok
+test css::desc_has_ascent_refusal_tests::exact_initial_nested_and_rescan_gates_missing_membership_and_invalid_parent ... ok
+test css::desc_has_bounded_tests::browser_match_actual_html_oracle ... ok
+test css::desc_has_bounded_tests::candidate_index_not_anchor_position_repeat_actualcost_and_immediate_error ... ok
+test css::desc_has_bounded_tests::every_wrapper_dependency_order_preflight_before_false_and_same_target ... ok
+test css::desc_has_bounded_tests::exact_non_element_failed_search_oversize_and_left_error_pins ... ok
+test css::desc_has_bounded_tests::genuine_invalid_unknown_then_true_false_parent_mismatch_and_detached ... ok
+test css::desc_has_bounded_tests::grammar_whole_refusal_flags_rank_and_bounds ... ok
+test css::desc_has_cursor_tests::exact_ascent_rescans_repeat_and_budget_bound ... ok
+test css::desc_has_cursor_tests::malformed_cycles_duplicates_boundary_and_detached ... ok
+test css::desc_has_cursor_tests::nested_oversize_before_later_true_and_non_element_leaves ... ok
+test css::desc_has_cursor_tests::rightmost_candidate_position_none_and_grandchild_only ... ok
+test css::embedded_class_bang_tests::all_wrapper_modes_state_preflight_and_indices_unchanged ... ok
+test css::embedded_class_bang_tests::browser_truth_replay ... ok
+test css::embedded_class_bang_tests::exact_charged_decoded_class_work_and_failures ... ok
+test css::embedded_class_bang_tests::exactshape_rawend_and_no_other_identifier_widening ... ok
+test css::embedded_class_bang_tests::rawlength_class_and_wrapper_bounds_rank ... ok
+test css::embedded_class_bang_tests::token_case_backslash_no_prefix_fallback ... ok
+test css::empty_bounded_tests::actual_html_browser17_and_template5_plus_parent_replay ... ok
+test css::empty_bounded_tests::full_ignored_children_cumulative_fuel_and_left_unknown ... ok
+test css::empty_bounded_tests::raw_engine150_unique_ids_complete_chain_not_flattened ... ok
+test css::empty_bounded_tests::specificity_grammar_repeated_census_and_exact_raw_cost ... ok
+test css::empty_bounded_tests::synthetic_empty_text_other_detached_namespace_invalid_none_and_oversize ... ok
+test css::enablement_oracle_replay_tests::enablement_oracle_replay_all_cases_on_engine_parsed_dom ... ok
+test css::enablement_oracle_replay_tests::engine_parsed_ancestry_matches_oracle_disclosure ... ok
+test css::ext_selector_tests::after_pseudo_element_grammar_is_extended_only_trailing_and_exact ... ok
+test css::ext_selector_tests::attribute_operators_follow_selectors_semantics ... ok
+test css::ext_selector_tests::base_entry_still_refuses_enablement ... ok
+test css::ext_selector_tests::default_entry_greedy_descendant_chain_gap_is_unchanged ... ok
+test css::ext_selector_tests::default_entry_still_refuses_attribute_selectors_and_ext_entry_applies_them ... ok
+test box_tree::percent_guard_tests::admitted_percent_is_exactly_the_binary32_integer ... ok
+test css::ext_selector_tests::enablement_grammar_pins ... ok
+test css::ext_selector_tests::first_legend_exemption_and_recursive_fieldset_walk_pins ... ok
+test css::ext_selector_tests::non_face_element_matches_neither_enablement ... ok
+test css::ext_selector_tests::nth_child_actual_path_positions_signs_zero_negative_and_default_identity ... ok
+test css::ext_selector_tests::nth_child_oversize_sibling_gate_is_precise_at_the_exact_boundary ... ok
+test css::ext_selector_tests::nth_child_parser_token_pins ... ok
+test css::ext_selector_tests::nth_ok_detached_element_is_index_one ... ok
+test css::ext_selector_tests::nth_scan_off_the_rightmost_step_is_fuel_charged_and_fails_closed ... ok
+test css::ext_selector_tests::oversize_sibling_list_with_sibling_combinator_refuses_not_mismatches ... ok
+test css::ext_selector_tests::repeated_structural_pseudo_classes_count_each_occurrence_for_specificity ... ok
+test css::ext_selector_tests::select_option_composition_walk_pins ... ok
+test css::ext_selector_tests::sibling_combinators_and_backtracking_descendant_chains ... ok
+test css::ext_selector_tests::sibling_traversal_is_charged_to_the_global_match_work_budget ... ok
+test css::ext_selector_tests::specificity_counts_attributes_and_structural_pseudos_as_classes ... ok
+test css::ext_selector_tests::structural_pseudo_classes_use_element_siblings_not_text_or_comments ... ok
+test css::ext_selector_tests::svg_type_selectors_match_camel_case_elements_case_insensitively ... ok
+test css::ext_selector_tests::unicode_whitespace_around_selectors_does_not_trim_or_split ... ok
+test css::ext_selector_tests::unsupported_selector_forms_still_refuse ... ok
+test css::ext_selector_tests::word_and_class_matching_use_ascii_css_whitespace_only ... ok
+test css::has_class_pair_extra_tests::actual_firsttrue_skips_second_fuel_error_and_full_rescans_charged ... ok
+test css::has_class_pair_oracle_tests::browser182_origin_truths_and_actual_pseudo_rank ... ok
+test css::has_class_pair_tests::actual_four_descendant_combinations_cost_repeat_and_errors ... ok
+test css::has_class_pair_tests::exact_scope_rank_sharedslots_and_provenance ... ok
+test css::has_class_pair_tests::synthetic_or_and_real_topology_unknown ... ok
+test css::has_typed_pair_tests::browser_original11_truths ... ok
+test css::has_typed_pair_tests::strict_scope_rank_slots_provenance_and_legacy_isolation ... ok
+test css::has_typed_pair_tests::typed_charged_predicate_order_unknown_rescans_and_errors ... ok
+test css::is_five_additional_tests::every_newbranch_dependency_walk_and_oldfamily_order ... ok
+test css::is_five_additional_tests::lazy17_and_explicit_provenance_differential ... ok
+test css::is_five_tests::explicit_splitter_fallbacks_and_original_browser_truths ... ok
+test css::is_five_tests::same_node_or_synthetic_unknown_and_actual_charged_work ... ok
+test css::is_five_tests::scope_budget_rank_wrappers_and_comma_provenance ... ok
+test css::leading_class_colon_tests::browser_truth_replay ... ok
+test css::leading_class_colon_tests::leading_only_rawend_state_delimiters_and_other_contexts ... ok
+test css::leading_class_colon_tests::rawcaps_classbounds_rank_and_charged_matchedlength ... ok
+test css::link_matcher_pin::focus_family_parses_and_never_matches_any_element_at_the_matcher ... ok
+test css::link_matcher_pin::has_autofocus_is_engine_observable ... ok
+test css::link_matcher_pin::hover_active_never_match_any_element_at_the_matcher ... ok
+test css::link_matcher_pin::link_matches_only_html_a_area_with_href_at_the_matcher ... ok
+test css::not_bounded_tests::not_bounds_base_refusal_and_separate_inner_state_budget ... ok
+test css::not_bounded_tests::not_charged_attribute_predicates_match_legacy_truth_without_allocations ... ok
+test css::not_bounded_tests::not_charging_exact_work_short_circuits_and_ignores_unread_values ... ok
+test css::not_bounded_tests::not_inner_attribute_structural_enablement_truth ... ok
+test css::not_bounded_tests::not_parser_inventory ... ignored, measurement: NOT_LINES path supplies original 542-line inventory
+test css::not_bounded_tests::not_specificity_replaces_token_and_counts_every_argument_piece ... ok
+test css::not_bounded_tests::not_submatch_fuel_attr_and_structural_exhaustion_never_inverted ... ok
+test css::not_bounded_tests::not_three_valued_and_recursive_enrollment_dependencies ... ok
+test css::not_bounded_tests::not_unknown_left_search_steps_propagate_and_resolved_matches_succeed ... ok
+test css::not_class_pair_oracle_tests::actual_browser147_truths ... ok
+test css::not_class_pair_splitter_tests::actual_group_provenance_and_wrapped_counts ... ok
+test css::not_class_pair_splitter_tests::instrument_disjoint_scan_and_early17 ... ok
+test css::not_class_pair_splitter_tests::legacy_slice_identity_arbitrary_ascii ... ok
+test css::not_class_pair_tests::actual_charged_truth_cost_and_shortcircuit ... ok
+test css::not_class_pair_tests::negated_or_synthetic_unknown_and_lazy_error ... ok
+test css::not_class_pair_tests::syntax_rank_slots_and_raw_bounds ... ok
+test css::of_type_bounded_tests::typed_actual_cost_non_elements_and_ns_local_bytes ... ok
+test css::of_type_bounded_tests::typed_detached_inconsistent_oversize_fuel_and_negation ... ok
+test css::of_type_bounded_tests::typed_html_and_foreign_oracle_21_rows ... ok
+test css::of_type_bounded_tests::typed_scan_cost_reuse_position_and_left_unknown ... ok
+test css::of_type_bounded_tests::typed_specificity_bounds_base_refusal_and_anb ... ok
+test css::of_type_bounded_tests::typed_synthetic_namespace_prefix_and_exact_case_not_html_parse_claim ... ok
+test css::reverse_child_bounded_tests::browser_parsed_html_mixed_type_namespace_truth_21rows ... ok
+test css::reverse_child_bounded_tests::cumulative_scans_fuel_and_left_unknown ... ok
+test css::reverse_child_bounded_tests::exact_raw_cost_detached_unknown_failed_search_oversize_and_negation ... ok
+test css::reverse_child_bounded_tests::specificity_bounds_formula_reuse_and_wrong_forward_position ... ok
+test css::reverse_child_bounded_tests::synthetic_namespace_must_not_filter_all_element_reverse_census ... ok
+test css::selector_control::control_dump ... ignored
+test css::target_tests::base_entry_still_refuses_target ... ok
+test css::target_tests::target_decode_retry_hits_top_id_and_top_fallback_uses_decoded ... ok
+test css::target_tests::target_grammar_pins ... ok
+test css::target_tests::target_resolution_is_charged_and_refuses_on_exhaustion ... ok
+test css::target_tests::target_resolution_truth_table_engine_parsed_dom ... ok
+test css::target_tests::target_selector_match_and_no_assertion_unresolved ... ok
+test css::target_walk_tests::focus_guards_unchanged_by_target_assertion ... ok
+test css::target_walk_tests::fragment_assertion_enrolls_and_matches_resolved_target_only ... ok
+test css::target_walk_tests::fragment_free_assertion_enrolls_and_matches_nothing ... ok
+test css::target_walk_tests::no_assertion_fails_closed_at_enrollment ... ok
+test css::tests::at_rule_blocks_do_not_leak_declarations_outside_their_condition ... ok
+test css::tests::basic_pseudo_hook_accepts_plain_compound_bases ... ok
+test css::tests::basic_pseudo_hook_refuses_everything_else ... ok
+test css::tests::cascade_selector_specificity_important_and_inline ... ok
+test css::tests::grouped_selectors_comments_and_unsupported_syntax_fail_closed ... ok
+test css::tests::wikipedia_fixture_hides_matching_navigation_but_keeps_article ... ok
+test css::two_adjacent_has_tests::both_positions_deps_target_and_both_rawgates ... ok
+test css::two_adjacent_has_tests::browser_truth ... ok
+test css::two_adjacent_has_tests::exact_second_membership_rescan_repeat_fullfailure_and_fuel ... ok
+test css::two_adjacent_has_tests::grammar_rank_inheritedflags_fixedtail_enum ... ok
+test css::two_adjacent_has_tests::invalid_adjacency_false_blocks_later_true_and_unknown_skips_t ... ok
+test css::two_adjacent_has_tests::original_anchor_duplicate_middle_parent_outside_excluded ... ok
+test css::two_child_has_tests::both_position_none_and_both_dependencies_preflight ... ok
+test css::two_child_has_tests::browser_two_child_truth ... ok
+test css::two_child_has_tests::exact_two_loops_cost_duplicate_repeat_and_gates ... ok
+test css::two_child_has_tests::grammar_inherited_flags_both_ranks_and_fixed_bounds ... ok
+test css::two_child_has_tests::real_unknown_middle_leaf_then_true_false_mismatch_and_cycles ... ok
+test css::two_child_has_tests::s_unknown_skips_t_and_errors_before_later_true ... ok
+test css::two_descendant_has_tests::both_indices_flags_target_and_preflight ... ok
+test css::two_descendant_has_tests::browser_truth_replay ... ok
+test css::two_descendant_has_tests::exactcosts_repeated_resume_and_unknown_s_no_t ... ok
+test css::two_descendant_has_tests::fixedgrammar_rank_flags_and_bounds ... ok
+test css::two_descendant_has_tests::malformed_unknown_across_yields_localcycle_and_boundaries ... ok
+test css::two_descendant_has_tests::mismatched_tail_unknown_and_raw4096_exact ... ok
+test css::two_descendant_has_tests::rawgates_and_defensive_resume_missingparent ... ok
+test css::two_descendant_has_tests::strict_boundaries_both_depths_and_later_branches ... ok
+test css::where_bounded_tests::browser_actual_parsed_match_oracle_5rows_16selectors ... ok
+test css::where_bounded_tests::exact_repeat_cost_and_left_unknown_and_cumulative_fuel ... ok
+test css::where_bounded_tests::recursive_deps_preflight_before_false_and_pseudo_guard ... ok
+test css::where_bounded_tests::same_resolved_target_and_mixed_snapshot_dependencies ... ok
+test css::where_bounded_tests::shared_work_unknown_and_errors_never_inverted ... ok
+test css::where_bounded_tests::zero_rank_all_arguments_cross_wrappers_and_bounds ... ok
+test css_border::tests::oversized_edges_refuse_without_returning_a_page ... ok
+test custom_props::tests::budgets_refuse ... ok
+test custom_props::tests::css_wide_keywords_through_var_refuse ... ok
+test custom_props::tests::cycles_and_unresolvable_custom_values_refuse ... ok
+test custom_props::tests::definitions_accept_only_bounded_plain_tokens ... ok
+test custom_props::tests::fallback_may_contain_commas_and_nested_var ... ok
+test custom_props::tests::malformed_and_foreign_function_names ... ok
+test custom_props::tests::map_inherits_overrides_and_resolves_local_references ... ok
+test custom_props::tests::missing_without_fallback_refuses ... ok
+test custom_props::tests::names_are_case_sensitive_and_values_keep_case ... ok
+test custom_props::tests::string_definitions_are_narrow_and_unit_checked ... ok
+test custom_props::tests::substitution_is_token_level_never_glued ... ok
+test data_stylesheet::tests::size_arithmetic_is_checked_before_allocation ... ok
+test dom::profile_mapping_tests::every_refusing_html_tag_has_an_explicit_exact_profile_mapping ... ok
+test dom::profile_saturation_test::saturated_profile_counts_cannot_wrap_to_zero ... ok
+test dom::source_fact_tests::arena_scan_includes_detached_template_and_other_namespaces_once ... ok
+test dom::source_fact_tests::both_attribute_paths_classify_all_rejections_after_duplicates ... ok
+test dom::source_fact_tests::both_paths_reject_oversized_new_but_not_oversized_existing ... ok
+test dom::source_fact_tests::loss_accounting_saturates_on_both_paths ... ok
+test dom::source_fact_tests::namespace_uri_or_prefix_observed_before_any_filter_on_both_paths ... ok
+test flex_units::tests::bounds_refuse ... ok
+test flex_units::tests::exact_px_mode_refuses_fractional_share ... ok
+test flex_units::tests::three_equal_flex_one_in_100px_chrome_units ... ok
+test flex_units_v2::tests::bounds_refuse ... ok
+test flex_units_v2::tests::exact_px_mode_refuses_fractional_share ... ok
+test flex_units_v2::tests::three_equal_flex_one_in_100px_chrome_units ... ok
+test flex_units_v3::tests::bounds_refuse ... ok
+test flex_units_v3::tests::exact_px_mode_refuses_fractional_share ... ok
+test flex_units_v3::tests::three_equal_flex_one_in_100px_chrome_units ... ok
+test font_family::table_tests::dedups_and_roundtrips ... ok
+test font_family::table_tests::independent_builders_with_divergent_appends_never_resolve_each_others_keys ... ok
+test font_family::table_tests::keys_do_not_cross_tables_even_at_equal_index ... ok
+test font_family::table_tests::overflow_refuses_without_wrapping ... ok
+test font_family::table_tests::token_exhaustion_refuses ... ok
+test font_family::table_tests::view_clones_share_immutable_data_and_resolve_same_keys ... ok
+test inline_lines::apostrophe_wrap_tests::internal_ascii_apostrophes_stay_in_sentence_words ... ok
+test inline_lines::apostrophe_wrap_tests::quotes_and_apostrophes_attach_to_their_word ... ok
+test inline_lines::bracket_word_tests::direct_text_refuses_a_bold_run_without_a_bold_face_key ... ok
+test inline_lines::bracket_word_tests::duplicated_boundary_whitespace_collapses_once_and_trims_edges ... ok
+test inline_lines::bracket_word_tests::runs_normal_boundary_space_belongs_to_the_run_that_carries_it ... ok
+test inline_lines::bracket_word_tests::runs_normal_tracks_per_face_advances_positions_and_flags ... ok
+test inline_lines::bracket_word_tests::runs_normal_wraps_across_runs_on_word_boundaries ... ok
+test inline_lines::bracket_word_tests::runs_text_places_strong_with_bold_face_and_flags ... ok
+test inline_lines::bracket_word_tests::runs_text_refuses_unproven_inline_contexts ... ok
+test inline_lines::bracket_word_tests::single_paired_brackets_stay_on_their_word_line ... ok
+test inline_lines::bracket_word_tests::unmatched_nested_and_multiword_brackets_still_refuse ... ok
+test inline_lines::break_opportunity_tests::contraction_still_placed ... ok
+test inline_lines::break_opportunity_tests::fitting_hyphenated_word_stays_whole ... ok
+test inline_lines::break_opportunity_tests::hard_punctuation_stays_attached_to_word ... ok
+test inline_lines::break_opportunity_tests::hyphenated_word_breaks_after_hyphen ... ok
+test inline_lines::break_opportunity_tests::over_wide_piece_still_unbreakable ... ok
+test inline_lines::break_opportunity_tests::paragraph_wraps_at_spaces_and_hyphens ... ok
+test inline_lines::break_opportunity_tests::slashed_word_breaks_after_solidus ... ok
+test inline_lines::leaf_source_tests::actual_leaf_sources_replace_first_leaf_stamping_without_pixel_change ... ok
+test inline_lines::leaf_source_tests::invalid_or_missing_mapping_refuses_before_raster_and_never_guesses ... ok
+test inline_lines::leaf_source_tests::sourced_tokenizer_matches_compatibility_geometry_and_provider_calls ... ok
+test inline_lines::leaf_source_tests::words_spaces_wrap_alignment_and_face_keep_exact_source ... ok
+test inline_lines::nested_inline_tests::caps_are_independent_and_depth_owner_zero ... ok
+test inline_lines::nested_inline_tests::empty_bare_wrappers_do_not_reset_pending_whitespace_or_nbsp ... ok
+test inline_lines::nested_inline_tests::invalid_full_subtree_never_asks_metrics ... ok
+test inline_lines::nested_inline_tests::nested_sources_effective_weights_and_first_space_survive ... ok
+test inline_lines::nonbreaking_space_tests::nonbreaking_space_is_not_trimmed_or_collapsed ... ok
+test inline_lines::nonbreaking_space_tests::nonbreaking_space_uses_its_own_advance_and_stays_in_word ... ok
+test inline_lines::punctuation_tests::punctuation_that_fits_needs_no_line_break_guess ... ok
+test inline_lines::sentence_wrap_tests::exact_single_line_preserves_collapsed_space ... ok
+test inline_lines::sentence_wrap_tests::punctuation_attaches_breaks_at_spaces_and_modelled_marks ... ok
+test inline_lines::sentence_wrap_tests::terminal_marks_stay_with_words_at_whitespace_wraps ... ok
+test inline_lines::tests::collapses_whitespace_and_wraps_on_word_boundary ... ok
+test inline_lines::tests::direct_text_uses_inherited_size_and_rejects_other_inline_contexts ... ok
+test inline_lines::tests::keeps_collapsed_space_inside_line ... ok
+test inline_lines::tests::paints_only_supplied_mask_with_text_source_and_no_partial_result ... ok
+test inline_lines::tests::refuses_unsupported_text_and_unproven_measurements ... ok
+test media_query::tests::compound_and_types ... ok
+test media_query::tests::everything_else_is_unknown_never_a_pass ... ok
+test media_query::tests::fractional_em_boundaries_are_exact_not_rounded ... ok
+test media_query::tests::initial_font_basis_is_the_engines_initial_font_size ... ok
+test media_query::tests::without_a_context_width_queries_refuse_and_type_only_is_unchanged ... ok
+test pinned_family_generated::generated_after_text_follows_the_same_gate ... ok
+test source_text::tests::duplicate_text_and_collapsed_boundary_space_keep_distinct_sources ... ok
+test source_text::tests::empty_and_whitespace_only_have_no_dangling_ranges ... ok
+test source_text::tests::every_small_partition_has_complete_nonoverlapping_utf8_provenance ... ok
+test source_text::tests::limits_are_atomic_and_adjacent_same_source_merges ... ok
+test source_text::tests::unicode_offsets_nbsp_and_synthetic_text_are_not_guessed ... ok
+test style_diagnostics::tests::occurrence_counters_saturate_and_first_follows_pipeline ... ok
+test style_syntax::tests::complete_declarations_reject_silent_drops ... ok
+test style_syntax::tests::conditional_rules_keep_conditions_in_source_order ... ok
+test style_syntax::tests::malformed_and_oversized_inputs_are_explicit ... ok
+test style_syntax::tests::strings_functions_and_comments_do_not_break_rules ... ok
+test style_syntax::tests::unsupported_at_rules_do_not_leak_their_contents ... ok
+test style_tree::background_image_none_tests::explicit_no_image_does_not_reset_background_color ... ok
+test style_tree::before_after_tests::basic_hook_admits_tight_generated_rules_and_counts_skips ... ok
+test style_tree::before_after_tests::before_box_is_first_child_and_after_last_on_one_element ... ok
+test style_tree::before_after_tests::before_content_gate_mirrors_after ... ok
+test style_tree::before_after_tests::before_text_content_still_refused_at_intake ... ok
+test style_tree::before_after_tests::generated_cap_is_aggregate_across_both_families ... ok
+test style_tree::before_after_tests::span_admitted_confined_other_originating_elements_refuse ... ok
+test style_tree::border_functional_colour_tests::malformed_or_unsupported_functions_stay_refused ... ok
+test style_tree::border_functional_colour_tests::spaced_rgb_cascades_like_unspaced ... ok
+test style_tree::border_functional_colour_tests::spaced_rgb_is_one_colour_token ... ok
+test style_tree::currentcolor_tests::currentcolor_follows_cascade_and_not_declaration_order ... ok
+test style_tree::currentcolor_tests::currentcolor_inherits_as_keyword_and_uses_own_foreground ... ok
+test style_tree::custom_property_tests::blocks_without_custom_properties_are_unchanged_by_the_new_path ... ok
+test style_tree::custom_property_tests::cascade_uses_specificity_order_and_important ... ok
+test style_tree::custom_property_tests::child_override_does_not_reresolve_parent_computed_tokens ... ok
+test style_tree::custom_property_tests::closer_definition_overrides_inherited_and_initial_resets ... ok
+test style_tree::custom_property_tests::custom_property_work_is_bounded ... ok
+test style_tree::custom_property_tests::custom_values_can_reference_each_other_and_inline_style_works ... ok
+test style_tree::custom_property_tests::defined_on_root_and_used_below_inherits ... ok
+test style_tree::custom_property_tests::fallback_used_only_when_undefined_and_may_nest ... ok
+test style_tree::custom_property_tests::float_clear_cascade_var_and_non_inheritance ... ok
+test style_tree::custom_property_tests::inline_declaration_order_ties_follow_authored_order_both_directions ... ok
+test style_tree::custom_property_tests::inline_style_outranks_id_selector_for_custom_properties_and_typed_values ... ok
+test style_tree::custom_property_tests::invalid_custom_property_names_and_tokens_refuse ... ok
+test style_tree::custom_property_tests::invalid_winning_var_never_falls_back_to_a_lower_declaration ... ok
+test style_tree::custom_property_tests::names_are_case_sensitive ... ok
+test style_tree::custom_property_tests::raw_comments_in_custom_or_var_values_refuse_instead_of_merging_tokens ... ok
+test style_tree::custom_property_tests::shorthand_and_multi_token_values_substitute_before_parsing ... ok
+test style_tree::custom_property_tests::tree_wide_custom_property_budget_trips_without_unbounded_allocation ... ok
+test style_tree::custom_property_tests::unimplemented_or_invalid_forms_refuse ... ok
+test style_tree::custom_property_tests::var_shorthand_keeps_authored_cascade_position_against_longhands ... ok
+test style_tree::em_font_size_tests::default_and_other_entries_still_refuse_em ... ok
+test style_tree::em_font_size_tests::em_follows_the_normal_cascade ... ok
+test style_tree::em_font_size_tests::em_font_size_does_not_change_other_em_properties_or_em_free_pages ... ok
+test style_tree::em_font_size_tests::em_matches_the_equivalent_percentage_exactly ... ok
+test style_tree::em_font_size_tests::em_resolves_against_the_parent_not_the_root ... ok
+test style_tree::em_font_size_tests::em_through_custom_property_substitution_matches_percentage_and_stays_gated ... ok
+test style_tree::em_font_size_tests::fractional_pixels_are_refused_never_rounded ... ok
+test style_tree::em_font_size_tests::malformed_em_is_refused_as_syntax ... ok
+test style_tree::em_line_height_tests::em_line_height_computes_to_length_before_inheritance ... ok
+test style_tree::foreground_currentcolor_tests::foreground_currentcolor_obeys_important_and_root_initial_color ... ok
+test style_tree::foreground_currentcolor_tests::foreground_currentcolor_uses_parent_not_earlier_declaration ... ok
+test style_tree::link_state_tests::autofocus_in_dom_voids_unfocused_guarantee_engine_side ... ok
+test style_tree::link_state_tests::focus_family_enrolls_only_under_unfocused_and_never_matches ... ok
+test style_tree::link_state_tests::focus_group_member_is_independently_fail_closed ... ok
+test style_tree::link_state_tests::focus_within_multilevel_ancestor_enrolls_and_never_matches ... ok
+test style_tree::link_state_tests::focus_within_two_level_ancestor_chain_actual_path ... ok
+test style_tree::link_state_tests::history_and_input_guarantees_are_independently_scoped ... ok
+test style_tree::link_state_tests::hover_active_enroll_only_under_quiescent_and_never_match ... ok
+test style_tree::link_state_tests::link_applies_to_compounds_and_combinators ... ok
+test style_tree::link_state_tests::link_counts_as_a_class_for_specificity ... ok
+test style_tree::link_state_tests::link_fails_closed_without_the_guarantee ... ok
+test style_tree::link_state_tests::link_matches_only_html_href_elements_under_fresh_guarantee ... ok
+test style_tree::link_state_tests::link_never_matches_svg_a_in_v1 ... ok
+test style_tree::link_state_tests::mixed_family_compounds_refuse_even_with_all_guarantees ... ok
+test style_tree::link_state_tests::other_state_pseudos_stay_refused_under_state_entry ... ok
+test style_tree::link_state_tests::repeated_focus_compounds_are_grammar_bound_refusals ... ok
+test style_tree::link_state_tests::repeated_hover_active_compounds_are_grammar_bound_refusals ... ok
+test style_tree::link_state_tests::repeated_link_compound_is_a_grammar_bound_refusal ... ok
+test style_tree::link_state_tests::visited_enrolls_under_fresh_history_and_never_matches ... ok
+test style_tree::link_state_tests::visited_refuses_without_a_history_guarantee ... ok
+test style_tree::number_line_height_tests::unitless_line_height_is_inherited_before_font_size_multiplication ... ok
+test style_tree::percentage_font_size_tests::percentage_font_size_resolves_parent_then_inherits_length ... ok
+test style_tree::percentage_font_size_tests::rem_font_size_resolves_against_root_and_refuses_subpixel ... ok
+test style_tree::percentage_line_height_tests::percent_line_height_computes_at_owner_size_before_inheritance ... ok
+test style_tree::phrase_tests::user_agent_styles_phrase_elements_and_font_weight_cascades ... ok
+test style_tree::pixel_line_height_tests::pixel_line_height_inherits_and_normal_resets ... ok
+test style_tree::root_selector_tests::other_pseudo_forms_fail_closed_with_selector_refusal ... ok
+test style_tree::root_selector_tests::root_matches_only_the_document_element ... ok
+test style_tree::root_selector_tests::root_specificity_is_a_pseudo_class_not_a_type ... ok
+test style_tree::root_selector_tests::root_with_class_and_parser_normalized_nested_html ... ok
+test style_tree::tests::background_color_is_noninherited_and_transparent_by_default ... ok
+test style_tree::tests::box_sizing_cascade_is_noninherited ... ok
+test style_tree::tests::comment_only_declaration_segments_are_valid_css ... ok
+test style_tree::tests::dropped_data_href_keeps_host_supply_path ... ok
+test style_tree::tests::dropped_href_with_supplied_sheet_is_admitted_under_canonical ... ok
+test style_tree::tests::exact_opaque_css_colors_share_foreground_and_background_parsing ... ok
+test style_tree::tests::external_and_inline_order_share_one_cascade ... ok
+test style_tree::tests::failed_data_decode_consumes_no_ceiling_slot ... ok
+test style_tree::tests::font_size_is_retained_for_future_text_layout ... ok
+test style_tree::tests::height_cascade_keeps_percentage_until_layout ... ok
+test style_tree::tests::horizontal_margins_and_direction_have_distinct_inheritance ... ok
+test style_tree::tests::horizontal_padding_is_noninherited_and_bounded_to_integer_px ... ok
+test style_tree::tests::incomplete_declaration_blocks_refuse_visual_output ... ok
+test style_tree::tests::linked_stylesheet_invalid_utf8_does_not_become_lossy_css ... ok
+test style_tree::tests::linked_stylesheet_oversized_invalid_utf8_keeps_encoding_precedence ... ok
+test css::ext_selector_tests::enablement_ancestor_walk_is_charged_to_the_global_match_work_budget ... ok
+test style_tree::tests::margin_shorthand_expands_in_cascade_order_and_refuses_unknown_values ... ok
+test style_tree::tests::missing_or_excess_linked_sheets_refuse_a_partial_visual_page ... ok
+test style_tree::tests::mixed_data_then_external_keeps_host_supply_index ... ok
+test style_tree::tests::non_ascii_href_never_panics_and_stays_host_supply ... ok
+test style_tree::tests::linked_stylesheet_scan_budget_checked_before_allocation ... ok
+test style_tree::tests::oversized_selector_list_refuses_partial_style ... ok
+test style_tree::tests::parentage_inheritance_and_display_are_retained ... ok
+test style_tree::tests::padding_shorthand_expands_in_cascade_order_and_rejects_percent ... ok
+test style_tree::tests::pt_lengths_convert_at_four_thirds_px ... ok
+test style_tree::tests::print_and_disabled_data_links_skip_before_decode ... ok
+test style_tree::tests::retained_data_stylesheet_refusals_map_to_existing_reasons ... ok
+test style_tree::tests::retained_data_stylesheet_decodes_under_existing_ceilings ... ok
+test style_tree::tests::source_map_binds_duplicate_text_to_same_dom_not_style_indices ... ok
+test style_tree::tests::single_color_background_shorthand_cascades_and_refuses_other_components ... ok
+test style_tree::tests::source_map_remains_parallel_with_hidden_subtrees ... ok
+test style_tree::tests::stylesheet_media_refuses_unknown_queries_instead_of_dropping_rules ... ok
+test style_tree::tests::typed_style_element_applies_only_css ... ok
+test style_tree::tests::vertical_margins_are_signed_and_noninherited ... ok
+test style_tree::tests::unknown_at_rules_fail_closed_without_leaking_following_rules ... ok
+test style_tree::tests::vertical_padding_is_noninherited_and_rejects_percentage ... ok
+test stylesheet_bytes::tests::embedded_unicode_and_other_at_rules_keep_existing_refusals ... ok
+test style_tree::tests::zero_pt_is_zero_px ... ok
+test stylesheet_bytes::tests::encoding_and_byte_budget_refuse_without_partial_output ... ok
+test stylesheet_bytes::tests::exact_signature_metadata_is_preserved_for_scanner ... ok
+test stylesheet_bytes::tests::lookalikes_are_not_byte_signatures ... ok
+test stylesheet_bytes::tests::precedence_is_bom_protocol_signature_environment_default ... ok
+test stylesheet_bytes::tests::signature_window_is_exact_and_does_not_scan_later_text ... ok
+test table_layout::tests::available_space_interpolates_without_losing_pixels ... ok
+test table_layout::tests::invalid_and_excessive_inputs_are_refused ... ok
+test table_layout::tests::minimum_content_overflows_instead_of_squeezing_words ... ok
+test table_layout::tests::rows_share_columns_and_auto_shrink_wraps ... ok
+test table_layout::tests::spanning_constraints_and_specified_width_are_preserved ... ok
+test table_layout::tests::deterministic_mixed_spans_preserve_every_constraint_and_total ... ok
+test url::numeric_dot_regression::stripping_trailing_dots_cannot_change_numeric_host_meaning ... ok
+test url::tests::non_ascii_is_percent_encoded ... ok
+test url::tests::normalizes_case_default_port_and_whitespace ... ok
+test url::tests::refuses_what_it_cannot_fetch ... ok
+test url::tests::rfc3986_normal_examples ... ok
+test url::tests::same_document_ignores_fragment ... ok
+test tree_tests::wpt_html_tree_construction ... ok
+
+test result: ok. 456 passed; 0 failed; 3 ignored; 0 measured; 0 filtered out; finished in 1.32s
+
+     Running tests/basic_table_grid.rs (target/debug/deps/basic_table_grid-66d6272425cd0aeb)
+
+running 43 tests
+test baseline_table_cells_keep_honest_alignment_fallback ... ok
+test block_border_box_edges_are_reserved_and_painted_once ... ok
+test block_cell_background_spans_the_whole_row ... ok
+test block_cell_alignment_moves_children_not_row_decoration ... ok
+test block_cell_keeps_native_columns_without_losing_text ... ok
+test caption_paints_before_native_grid_without_forcing_a_stack ... ok
+test cell_backgrounds_fill_the_shared_row_height_and_padding_is_reserved ... ok
+test cell_content_can_grow_beyond_a_declared_short_row_height ... ok
+test cell_pixel_min_height_constrains_shared_rows_with_box_sizing ... ok
+test cell_pixel_min_width_constrains_auto_columns_with_box_sizing ... ok
+test colspan_cell_covers_shared_columns_and_internal_gap ... ok
+test columns_align_across_rows ... ok
+test declared_border_box_cell_width_already_includes_edges ... ok
+test declared_cell_content_width_reserves_padding_and_border_edges ... ok
+test direct_cells_receive_an_anonymous_row ... ok
+test declared_cell_content_height_reserves_vertical_edges ... ok
+test formatted_neutral_cell_wrappers_keep_native_columns ... ok
+test inline_table_cell_baselines_share_measured_line_baseline ... ok
+test legacy_cell_valign_is_low_priority_and_survives_unrelated_inline_style ... ok
+test legacy_cell_align_attribute_aligns_text_and_stylesheet_text_align_applies ... ok
+test legacy_table_width_loses_to_author_mobile_rule ... ok
+test legacy_table_width_attribute_sets_the_table_width ... ok
+test legacy_table_width_survives_unrelated_inline_style_but_explicit_width_wins ... ok
+test native_outer_table_border_surrounds_grid_without_stacking ... ok
+test native_page_table_has_shared_columns_without_model_overrides ... ok
+test padded_solid_caption_keeps_grid_and_its_own_border_box_above_table ... ok
+test page_intake_retains_native_tables_and_stacks_unsupported_spans ... ok
+test page_table_ua_defaults_do_not_override_authored_display_none ... ok
+test row_group_background_spans_rows_and_internal_spacing_below_row_colors ... ok
+test non_neutral_cell_wrappers_keep_native_columns_without_losing_text ... ok
+test row_group_borders_still_use_counted_readable_fallback ... ok
+test row_height_is_a_minimum_shared_by_cells_and_following_rows ... ok
+test separated_solid_cell_borders_use_the_shared_row_border_box ... ok
+test short_rows_leave_empty_slots_without_stacking_or_shifting_columns ... ok
+test stacked_table_fallback_backgrounds_stay_inside_outer_border ... ok
+test table_inline_cells_align_top_middle_bottom_inside_row_height ... ok
+test story_table_nested_in_a_layout_table_keeps_rank_vote_and_title_on_one_row ... ok
+test table_outer_padding_reserves_space_inside_border_without_stacking ... ok
+test undecorated_block_wrappers_in_cells_keep_native_columns ... ok
+test unsupported_caption_edges_keep_counted_fallback ... ok
+test unsupported_cell_span_uses_counted_content_preserving_fallback ... ok
+test vertical_align_is_noninherited_and_exact_consumers_refuse_noninitial_value ... ok
+test visible_text_beside_cell_block_keeps_native_columns ... ok
+
+test result: ok. 43 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+

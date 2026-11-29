@@ -922,6 +922,20 @@ impl StyleTree {
                     }
                 }
             }
+            // Page-only legacy cell valign hint. Low priority preserves authored CSS.
+            if page_tables && matches!(AsRef::<str>::as_ref(&name.local), "td"|"th") {
+                if let Some(raw)=css::attribute(nodes,handle,"valign") {
+                    use crate::computed_style::VerticalAlign;
+                    let align=match raw.trim().to_ascii_lowercase().as_str(){
+                        "top"=>Some(VerticalAlign::Top),"middle"=>Some(VerticalAlign::Middle),
+                        "bottom"=>Some(VerticalAlign::Bottom),"baseline"=>Some(VerticalAlign::Baseline),_=>None,
+                    };
+                    if let Some(align)=align {declarations.push(Declaration{
+                        property:Property::VerticalAlign,value:Value::VerticalAlign(align),
+                        origin:Origin::UserAgent,important:false,specificity:(0,0,0),source_order:0,
+                    });}
+                }
+            }
             // CANDIDATE (extended-CSS opt-in entry only). The HTML user-agent sheet underlines `a[href]`, `u` and
             // `ins`, and colours `a[href]` rgb(0,0,238) (unvisited; a static render has no visited state). The base
             // did not model either, so an unstyled link was admitted and painted black without an underline while

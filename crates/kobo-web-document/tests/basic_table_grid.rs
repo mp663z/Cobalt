@@ -1144,3 +1144,12 @@ fn inline_table_cell_baselines_share_measured_line_baseline() {
     assert_eq!(glyphs[0].y+glyphs[0].height as i32,glyphs[1].y+glyphs[1].height as i32,"{glyphs:?}");
     assert!(glyphs[1].y>glyphs[0].y);
 }
+
+#[test]
+fn legacy_cell_valign_is_low_priority_and_survives_unrelated_inline_style() {
+    use kobo_web_document::computed_style::VerticalAlign;
+    let html=br"<style>.override{vertical-align:top}</style><table><tr><td valign=' BOTTOM ' style='padding:4px'>A</td><th valign=middle>B</th><td valign=bottom class=override>C</td><td valign=bottom style='vertical-align:middle'>D</td><td valign=garbage>E</td></tr></table>";
+    let style=kobo_web_document::parse_basic_style_tree(html,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+    let cells:Vec<_>=style.nodes.iter().filter(|n|matches!(n.tag.as_str(),"td"|"th")).map(|n|n.style.vertical_align).collect();
+    assert_eq!(cells,vec![VerticalAlign::Bottom,VerticalAlign::Middle,VerticalAlign::Top,VerticalAlign::Middle,VerticalAlign::Baseline]);
+}
