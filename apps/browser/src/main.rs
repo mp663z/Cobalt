@@ -294,6 +294,11 @@ impl Browser {
                 // Fragment offsets belong to the native paginator, not painted screens.
                 if let Some(loaded) = self.loaded.as_mut() {
                     loaded.painted = None;
+                    loaded.paint_requested = false;
+                    loaded.reader_return_place = None;
+                    loaded.style_scroll = None;
+                    loaded.style_anchor = None;
+                    self.scroll_places.remove(&loaded.url.to_string());
                 }
                 context.drop_picture(page_mode::HANDLE);
                 let page = fragment
@@ -1335,7 +1340,12 @@ impl Browser {
         if let Some((place, _, _)) = selected {
             // Selecting a native section intentionally changes layout mode.
             // Merely opening/cancelling its list must keep the painted place.
-            if let Some(loaded)=self.loaded.as_mut(){loaded.painted=None;loaded.paint_requested=false;}
+            if let Some(loaded)=self.loaded.as_mut(){
+                loaded.painted=None;loaded.paint_requested=false;
+                loaded.reader_return_place=None;
+                loaded.style_scroll=None;loaded.style_anchor=None;
+                self.scroll_places.remove(&loaded.url.to_string());
+            }
             context.drop_picture(page_mode::HANDLE);
             if let Some(page) = self.place_page(context, place) {
                 self.view = View::Page;

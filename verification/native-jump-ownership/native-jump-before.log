@@ -1,0 +1,18 @@
+
+running 1 test
+test tests::native_fragment_jump_survives_delayed_stylesheet ... FAILED
+
+failures:
+
+---- tests::native_fragment_jump_survives_delayed_stylesheet stdout ----
+
+thread 'tests::native_fragment_jump_survives_delayed_stylesheet' panicked at apps/browser/src/tests.rs:3395:5:
+a late sheet must not undo native fragment navigation
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::native_fragment_jump_survives_delayed_stylesheet
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 331 filtered out; finished in 0.75s
+

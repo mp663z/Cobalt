@@ -2963,7 +2963,7 @@ fn styled_supply_runner() -> (AppRunner<Browser>, TaskId) {
     r.app_mut().retry=Some(Url::parse("https://style.invalid/page").unwrap());
     r.action(action_id("retry"));
     let task=pending_task(&r);
-    let commands=r.task_outcome(task,TaskOutcome::Completed(br#"<!doctype html><title>Styled</title><link rel=stylesheet href="/page.css"><h1>Styled heading</h1><p>Readable first paint</p><a href="/next">Next page</a>"#.to_vec()));
+    let commands=r.task_outcome(task,TaskOutcome::Completed(br#"<!doctype html><title>Styled</title><link rel=stylesheet href="/page.css"><h1 id=target>Styled heading</h1><p>Readable first paint</p><a href="/next">Next page</a>"#.to_vec()));
     let sheet=commands.iter().find_map(|c|match c{kobo_sdk::Command::Spawn{task,work:Task::Fetch{url,..}} if url=="https://style.invalid/page.css"=>Some(*task),_=>None}).expect("external stylesheet fetched");
     assert!(commands.iter().any(|c|matches!(c,kobo_sdk::Command::SetScreen(_))),"readable first screen before stylesheet arrives");
     (r,sheet)
@@ -3383,4 +3383,29 @@ fn cancelling_sections_keeps_painted_page_and_scroll() {
     r.action(action_id(&section_action(place)));
     assert!(r.app().loaded.as_ref().unwrap().painted.is_none());
     assert!(!r.app().loaded.as_ref().unwrap().paint_requested);
+}
+
+#[test]
+fn native_fragment_jump_survives_delayed_stylesheet() {
+    let (mut r,sheet)=styled_supply_runner();
+    let url=r.app().loaded.as_ref().unwrap().url.join("#target").unwrap();
+    let mut context=r.context();r.app_mut().open(&mut context,&url);
+    assert!(r.app().loaded.as_ref().unwrap().painted.is_none());
+    r.task_outcome(sheet,TaskOutcome::Completed(b"h1{color:red}".to_vec()));
+    assert!(r.app().loaded.as_ref().unwrap().painted.is_none(),"a late sheet must not undo native fragment navigation");
+    assert!(!r.app().loaded.as_ref().unwrap().paint_requested);
+    assert_eq!(Some(r.app().loaded.as_ref().unwrap().page),r.app().loaded.as_ref().unwrap().paginator.page_of("target"));
+}
+
+#[test]
+fn explicit_section_jump_discards_old_reader_return_place() {
+    let mut r=runner(TextScale::Default);
+    r.action(link_to(&r,"Notes on reading"));r.action(action_id("page-view"));
+    r.action(ActionId(page_mode::SCROLL_BASE.0+150));
+    r.action(action_id("native-reader"));
+    assert!(r.app().loaded.as_ref().unwrap().reader_return_place.is_some());
+    r.action(action_id("sections"));
+    let place=headings(r.app().loaded.as_ref().unwrap())[0].0;
+    r.action(action_id(&section_action(place)));
+    assert!(r.app().loaded.as_ref().unwrap().reader_return_place.is_none(),"section choice supersedes the old Page return place");
 }
