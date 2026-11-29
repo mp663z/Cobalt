@@ -78,8 +78,9 @@ fn serve(
 }
 
 #[test]
-fn sniff_accepts_only_png_and_jpeg_signatures() {
+fn sniff_accepts_raster_signatures_and_only_supported_bounded_svg() {
     assert!(sniff(PNG) && sniff(JPEG));
+    assert!(sniff(br#"<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"><path d="M0 0L10 0L10 10Z"/></svg>"#));
     assert!(!sniff(GIF) && !sniff(WEBP) && !sniff(HTML_ERROR));
     assert!(
         !sniff(b"<svg xmlns='http://www.w3.org/2000/svg'/>")

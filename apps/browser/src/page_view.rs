@@ -329,6 +329,10 @@ impl PageView {
                 }
             }
         }
+        for src in kobo_web_document::bg_requests::sources(&tree) {
+            if out.len()>=limit{break;}if src.starts_with("data:")||!seen.insert(src.to_string()){continue;}
+            if let Ok(url)=base.join(src){if url.scheme()==kobo_web_document::Scheme::Https && !url.host().contains('@'){out.push((src.to_string(),url.without_fragment()));}}
+        }
         out
     }
 
@@ -398,12 +402,13 @@ impl PageView {
             *stats.approximations.entry(key).or_default() += count;
         }
         let cuts = paginate(&commands, content_height, page_height_css);
+        let bg_bitmaps=crate::page_images::bg_bitmaps(&tree,&commands,external,&mut stats);
         let (links, targets) = link_targets(&tree, &mut commands);
         Ok(Self {
             commands,
             stats,
             images,
-            bg_bitmaps: Default::default(),
+            bg_bitmaps,
             links,
             targets,
             content_height,
@@ -1731,6 +1736,35 @@ mod tests {
         }
     }
 
+    #[test]
+    fn proof_background_image_pixels() {
+        let face = PageFontAdapter::bundled().unwrap();
+        let png = kobo_image::encode_png_rgb(2, 2, &[220,20,40, 20,100,220, 20,100,220, 220,20,40]).unwrap();
+        let png_uri = format!("data:image/png;base64,{}", test_base64(&png));
+        let svg = "<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'><path d='M0 0L16 0L8 16Z' fill='#006400'/></svg>";
+        let svg_uri = format!("data:image/svg+xml;base64,{}", test_base64(svg.as_bytes()));
+        let html = format!("<!doctype html><style>body{{margin:0}} div{{width:120px;height:40px;margin:4px;border:0}} .a{{background-image:url('{svg_uri}');background-repeat:repeat-x}} .b{{background-color:#eee;background-image:url({png_uri});background-size:8px 8px;background-position:center}} .c{{background-image:url('{svg_uri}');background-size:40px 40px;background-repeat:no-repeat;background-position:right top}}</style><div class=a>A</div><div class=b>B</div><div class=c>C</div>");
+        let view = PageView::paint(html.as_bytes(), 140, 160, 2, &face, &face, &face).unwrap();
+        assert_eq!(view.bg_bitmaps.len(), 3, "{:?}", view.stats);
+        let rgb = view.raster_page_rgb(0);
+        let w = 140 * 2;
+        let h = rgb.len() / 3 / w as usize;
+        std::fs::write("/tmp/bgproof.png", kobo_image::encode_png_rgb(w, h as u32, &rgb).unwrap()).unwrap();
+        assert!(rgb.chunks_exact(3).any(|p| p == [0, 100, 0]));
+        assert!(rgb.chunks_exact(3).any(|p| p == [220, 20, 40]));
+    }
+
+
+    #[test]
+    fn fetched_background_svg_and_alpha_png_use_paint_order_and_bounded_inventory(){
+      let face=PageFontAdapter::bundled().unwrap();
+      let svg=br##"<svg width="16" height="16" xmlns="http://www.w3.org/2000/svg"><path d="M0 0L16 0L16 16L0 16z" fill="#006400"/></svg>"##;
+      let mut data=Vec::new();let pixel=image::RgbaImage::from_raw(1,1,vec![255,0,0,128]).unwrap();image::DynamicImage::ImageRgba8(pixel).write_to(&mut std::io::Cursor::new(&mut data),image::ImageFormat::Png).unwrap();
+      let html=br##"<style>body{margin:0}div{width:30px;height:30px;background-color:#0000ff;background-repeat:no-repeat}.a{background-image:url('/icon.svg')}.b{background-image:url('/alpha.png')}</style><div class=a></div><div class=b></div>"##;
+      let mut external=crate::page_images::External::new();external.insert("/icon.svg".into(),svg.to_vec());external.insert("/alpha.png".into(),data);
+      let view=PageView::paint_with_resources(html,&[],&external,80,100,2,&face,&face,&face).unwrap();assert_eq!(view.bg_bitmaps.len(),2);let rgb=view.raster_page_rgb(0);assert!(rgb.chunks_exact(3).any(|p|p==[0,100,0]));assert!(rgb.chunks_exact(3).any(|p|p[0]>=127&&p[0]<=129&&p[1]==0&&p[2]>=126&&p[2]<=128));
+      let sources=PageView::external_image_sources(html,&[],80,&kobo_web_document::Url::parse("https://example.org/page").unwrap(),16);assert_eq!(sources.len(),2);assert_eq!(sources[0].0,"/icon.svg");
+    }
     fn test_base64(bytes: &[u8]) -> String {
         const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut out = String::new();

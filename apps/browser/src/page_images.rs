@@ -11,7 +11,10 @@ pub(crate) type External = BTreeMap<String, Vec<u8>>;
 
 /// Gives every external `img` whose body was fetched its pixel size, which is what makes it an image box. Bodies the
 /// decoder cannot size are left out, so those images keep their alt text.
-pub(crate) fn size_external(tree: &mut kobo_web_document::style_tree::StyleTree, external: &External) {
+pub(crate) fn size_external(
+    tree: &mut kobo_web_document::style_tree::StyleTree,
+    external: &External,
+) {
     if external.is_empty() {
         return;
     }
@@ -22,7 +25,11 @@ pub(crate) fn size_external(tree: &mut kobo_web_document::style_tree::StyleTree,
         if facts.src_data_uri.is_some() {
             continue;
         }
-        let Some(body) = facts.src_external.as_ref().and_then(|src| external.get(src)) else {
+        let Some(body) = facts
+            .src_external
+            .as_ref()
+            .and_then(|src| external.get(src))
+        else {
             continue;
         };
         if let Ok((w, h)) = kobo_image::size(body) {
@@ -58,7 +65,8 @@ pub(super) fn prepare(
         let result = (|| {
             let source = node.source?;
             let facts = node.image.as_ref()?;
-            let bytes: std::borrow::Cow<'_, [u8]> = if let Some(uri) = facts.src_data_uri.as_deref() {
+            let bytes: std::borrow::Cow<'_, [u8]> = if let Some(uri) = facts.src_data_uri.as_deref()
+            {
                 decode_uri(uri, bytes_left)?.into()
             } else {
                 let body = external.get(facts.src_external.as_deref()?)?;
@@ -158,6 +166,117 @@ pub(super) fn fit_geometry(
     changed
 }
 
+/// Background resources share the page's source/body caps. Decode only actual paint requests.
+pub(crate) fn bg_bitmaps(
+    tree: &kobo_web_document::style_tree::StyleTree,
+    commands: &[kobo_web_document::display_list::Command],
+    external: &External,
+    stats: &mut PartialStats,
+) -> BTreeMap<usize, kobo_web_document::bg_image::Bitmap> {
+    use kobo_web_document::bg_image::Bitmap;
+    let mut out = BTreeMap::new();
+    let mut bytes_left = MAX_BYTES;
+    let mut pixels_left = MAX_PIXELS;
+    let requests = kobo_web_document::bg_requests::requests(tree, commands);
+    if requests.len() > 256 {
+        *stats
+            .skips
+            .entry("background-image-request-limit")
+            .or_default() += requests.len() - 256;
+    }
+    for request in requests.into_iter().take(256) {
+        let bitmap = (|| {
+            let owned;
+            let bytes = if request.url.starts_with("data:") {
+                owned = decode_background_uri(&request.url, bytes_left)?;
+                owned.as_slice()
+            } else {
+                external.get(&request.url)?.as_slice()
+            };
+            bytes_left = bytes_left.checked_sub(bytes.len())?;
+            let bitmap = if crate::svg_image::sniff(bytes) {
+                let first = crate::svg_image::render(bytes, None)?;
+                let intrinsic = (first.width, first.height);
+                let target = request.tile(intrinsic)?;
+                let raster = if target == intrinsic {
+                    first
+                } else {
+                    crate::svg_image::render(bytes, Some(target))?
+                };
+                Bitmap {
+                    width: raster.width,
+                    height: raster.height,
+                    rgba: raster.rgba,
+                }
+            } else {
+                let (w, h) = kobo_image::size(bytes).ok()?;
+                let pixels = u64::from(w) * u64::from(h);
+                if pixels == 0 || pixels > pixels_left {
+                    return None;
+                }
+                let image = image::load_from_memory(bytes).ok()?.to_rgba8();
+                Bitmap {
+                    width: w,
+                    height: h,
+                    rgba: image.into_raw(),
+                }
+            };
+            let pixels = u64::from(bitmap.width) * u64::from(bitmap.height);
+            pixels_left = pixels_left.checked_sub(pixels)?;
+            Some(bitmap)
+        })();
+        if let Some(bitmap) = bitmap {
+            out.insert(request.node, bitmap);
+        } else {
+            *stats
+                .skips
+                .entry("background-image-unavailable")
+                .or_default() += 1;
+        }
+    }
+    out
+}
+fn decode_background_uri(uri: &str, budget: usize) -> Option<Vec<u8>> {
+    let (header, payload) = uri.split_once(',')?;
+    let h = header.to_ascii_lowercase();
+    if matches!(
+        h.as_str(),
+        "data:image/svg+xml" | "data:image/svg+xml;charset=utf-8"
+    ) {
+        if payload.len() > budget.min(crate::svg_image::MAX_BYTES) * 3 {
+            return None;
+        }
+        let mut out = Vec::new();
+        let b = payload.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            if b[i] == b'%' {
+                out.push(
+                    u8::from_str_radix(std::str::from_utf8(b.get(i + 1..i + 3)?).ok()?, 16).ok()?,
+                );
+                i += 3;
+            } else {
+                out.push(b[i]);
+                i += 1;
+            }
+            if out.len() > budget.min(crate::svg_image::MAX_BYTES) {
+                return None;
+            }
+        }
+        return Some(out);
+    }
+    if ![
+        "data:image/png;base64",
+        "data:image/jpeg;base64",
+        "data:image/svg+xml;base64",
+    ]
+    .contains(&h.as_str())
+    {
+        return None;
+    }
+    decode_uri(&format!("data:image/png;base64,{payload}"), budget)
+}
+
 fn decode_uri(uri: &str, budget: usize) -> Option<Vec<u8>> {
     let (header, payload) = uri.split_once(',')?;
     if !["data:image/png;base64", "data:image/jpeg;base64"]
@@ -207,6 +326,17 @@ fn decode_uri(uri: &str, budget: usize) -> Option<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn background_data_uri_percent_and_base64_are_bounded() {
+        assert_eq!(
+            decode_background_uri("data:image/svg+xml,%3Csvg%3E", 10),
+            Some(b"<svg>".to_vec())
+        );
+        assert!(decode_background_uri("data:image/svg+xml,%GG", 10).is_none());
+        assert!(decode_background_uri("data:image/svg+xml,%3Csvg%3E", 4).is_none());
+        assert!(decode_background_uri("data:text/html;base64,PHN2Zz4=", 10).is_none());
+    }
     #[test]
     fn strict_base64_and_resource_budgets() {
         assert_eq!(

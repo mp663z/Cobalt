@@ -1,4 +1,4 @@
-//! Host supply of external `img` bodies for Page view (PNG and JPEG only).
+//! Host supply of external `img` bodies for Page view (PNG, JPEG and bounded path-only SVG backgrounds).
 //!
 //! The page paints first with alt text; this module then fetches the document's external images through the same
 //! net layer as stylesheets, and hands the bodies back keyed by the `src` as authored. Everything here is a refusal
@@ -9,7 +9,7 @@
 //! - at most [`MAX_IMAGE_BYTES`] per body (passed to the fetch, which fails an oversize body) and
 //!   [`MAX_TOTAL_BYTES`] across the page (a body that would pass the total is dropped);
 //! - a body is kept only when it starts with a PNG or JPEG signature: the `Content-Type` header is not trusted and
-//!   is not even visible here, so SVG, GIF, WebP, HTML error pages and renamed files are refused by sniffing;
+//!   is not even visible here, so unsupported SVG, GIF, WebP, HTML error pages and renamed files are refused by sniffing;
 //! - `https` only, no credentials in the URL, no `Authorization`: the request carries `credential: None` and an
 //!   `Accept` header only. The net layer owns redirects (at most five, never a downgrade to http, same-origin header
 //!   forwarding) and its connect, header and body timeouts; it keeps no cookie jar, so no cookie is sent to any
@@ -25,7 +25,7 @@ use crate::page_images::External;
 pub const MAX_IMAGES: usize = 16;
 pub const MAX_IMAGE_BYTES: usize = 1024 * 1024;
 pub const MAX_TOTAL_BYTES: usize = 4 * 1024 * 1024;
-pub const ACCEPT: &str = "image/png,image/jpeg;q=0.9";
+pub const ACCEPT: &str = "image/png,image/jpeg;q=0.9,image/svg+xml;q=0.8";
 
 /// Why one image was left out. Counted, never shown as an error.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -76,6 +76,7 @@ pub struct ImageSupply {
 pub fn sniff(body: &[u8]) -> bool {
     body.starts_with(&[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a])
         || body.starts_with(&[0xff, 0xd8, 0xff])
+        || (crate::svg_image::sniff(body) && crate::svg_image::render(body, None).is_some())
 }
 
 impl ImageSupply {
