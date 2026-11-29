@@ -3479,3 +3479,15 @@ fn native_docs_colour_chapter_pages_fit_panel() {
         assert!(reached_end,"{chapter} exceeded bounded test page walk");
     }
 }
+
+#[test]
+fn choosing_current_page_view_keeps_existing_layout_without_reparse() {
+    let mut r=runner(TextScale::Default);r.action(link_to(&r,"Notes on reading"));
+    r.action(action_id("page-view"));r.action(ActionId(page_mode::SCROLL_BASE.0+150));
+    let top=r.app().loaded.as_ref().unwrap().painted.as_ref().unwrap().scroll_position();
+    // A retained frame does not depend on another source parse to remain usable.
+    r.app_mut().loaded.as_mut().unwrap().page_source=None;
+    r.action(action_id("navigate"));r.action(action_id("page-view"));
+    assert!(matches!(r.app().view,View::Page));
+    assert_eq!(r.app().loaded.as_ref().unwrap().painted.as_ref().expect("existing layout retained").scroll_position(),top);
+}

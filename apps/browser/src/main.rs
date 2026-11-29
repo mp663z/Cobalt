@@ -1356,6 +1356,13 @@ impl Browser {
 
     fn page_mode_action(&mut self, context: &mut Context, action: ActionId) -> bool {
         if action == action_id("page-view") {
+            // Re-selecting the current mode is a dismissal, not a reflow.
+            // Metric and resource changes already rebuild through their owners.
+            if self.loaded.as_ref().is_some_and(|loaded|loaded.painted.is_some() && loaded.full.is_none()) {
+                self.view=View::Page;
+                self.refresh_painted_sheets(context);
+                return true;
+            }
             if self
                 .loaded
                 .as_ref()

@@ -1,0 +1,18 @@
+
+running 1 test
+test tests::choosing_current_page_view_keeps_existing_layout_without_reparse ... FAILED
+
+failures:
+
+---- tests::choosing_current_page_view_keeps_existing_layout_without_reparse stdout ----
+
+thread 'tests::choosing_current_page_view_keeps_existing_layout_without_reparse' panicked at apps/browser/src/tests.rs:3492:66:
+existing layout retained
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+
+
+failures:
+    tests::choosing_current_page_view_keeps_existing_layout_without_reparse
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 335 filtered out; finished in 1.51s
+
