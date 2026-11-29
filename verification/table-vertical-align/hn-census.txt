@@ -1,0 +1,17 @@
+PartialStats {
+    skips: {},
+    approximations: {
+        "background-image-placed": 30,
+        "border-side": 4,
+        "table-cell-min-width": 30,
+        "table-cell-top-align": 4,
+    },
+    blocks_painted: 334,
+    text_blocks_painted: 96,
+    glyph_runs: 544,
+    fills: 6,
+    output_truncated: false,
+    intake_truncated: false,
+}
+background_bitmaps=30
+pages=4

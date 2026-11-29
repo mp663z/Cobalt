@@ -3216,6 +3216,13 @@ pub(crate) fn properties_with(
                     _ => None,
                 })
                 .map(|v| (Property::TextDecoration, v)),
+            "vertical-align" if em_font =>parse_keyword(value).or(match value {
+                "top"=>Some(Value::VerticalAlign(crate::computed_style::VerticalAlign::Top)),
+                "middle"=>Some(Value::VerticalAlign(crate::computed_style::VerticalAlign::Middle)),
+                "bottom"=>Some(Value::VerticalAlign(crate::computed_style::VerticalAlign::Bottom)),
+                "baseline"=>Some(Value::VerticalAlign(crate::computed_style::VerticalAlign::Baseline)),
+                _=>None,
+            }).map(|v|(Property::VerticalAlign,v)),
             "text-align" => parse_keyword(value)
                 .or(match value {
                     "left" => Some(Value::TextAlign(TextAlign::Left)),

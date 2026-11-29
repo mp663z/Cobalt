@@ -46,6 +46,7 @@ pub enum Property {
     Direction,
     UnicodeBidi,
     TextAlign,
+    VerticalAlign,
     /// CANDIDATE (ext entry only): `list-style-type: none`; inherited. Every other value is refused by the parser.
     ListStyleType,
     /// CANDIDATE FL38 (ext entry only): `visibility: hidden|visible`; inherited (stored in `Positioned::hidden`).
@@ -392,6 +393,7 @@ pub enum Value {
     Direction(Direction),
     UnicodeBidi(UnicodeBidi),
     TextAlign(TextAlign),
+    VerticalAlign(VerticalAlign),
     /// `true` only for an explicit `list-style-type: none`; `false` is the unmodelled default marker.
     ListStyleNone(bool),
     /// CANDIDATE FL38 (ext only): `visibility`; true means hidden.
@@ -528,6 +530,10 @@ pub enum TextAlign {
     Center,
 }
 
+/// Table-cell alignment subset. Inline vertical-align remains unmodelled.
+#[derive(Clone,Copy,Debug,Eq,PartialEq)]
+pub enum VerticalAlign { Baseline, Top, Middle, Bottom }
+
 /// EXPERIMENTAL: the parser accepts only `none` and `underline`. `Unpainted` (candidate-local pub growth, ext entry)
 /// exists ONLY as the user-agent value of `s`/`strike`/`del` (line-through) and `abbr[title]`/`acronym[title]` (dotted
 /// underline): nothing paints it, so any page carrying it is refused.
@@ -614,6 +620,7 @@ pub struct Computed {
     pub direction: Direction,
     pub unicode_bidi: UnicodeBidi,
     pub text_align: TextAlign,
+    pub vertical_align:VerticalAlign,
     /// Inherited. `true` only for an explicit `list-style-type: none` (no marker); `false` keeps the
     /// default marker, which no painter models, so a list-item box stays a refused ListItem.
     pub list_style_none: bool,
@@ -690,6 +697,7 @@ impl Computed {
         direction: Direction::Ltr,
         unicode_bidi: UnicodeBidi::Normal,
         text_align: TextAlign::Initial,
+        vertical_align: VerticalAlign::Baseline,
         list_style_none: false,
         white_space_nowrap: false,
         white_space_pre: false,
@@ -796,6 +804,7 @@ impl Computed {
             direction: parent.unwrap_or(initial).direction,
             unicode_bidi: UnicodeBidi::Normal,
             text_align: parent.unwrap_or(initial).text_align,
+            vertical_align: VerticalAlign::Baseline,
             list_style_none: parent.unwrap_or(initial).list_style_none,
             white_space_nowrap: parent.unwrap_or(initial).white_space_nowrap,
             white_space_pre: parent.unwrap_or(initial).white_space_pre,
@@ -854,6 +863,7 @@ impl Computed {
             Property::Direction,
             Property::UnicodeBidi,
             Property::TextAlign,
+            Property::VerticalAlign,
             Property::ListStyleType,
             Property::Visibility,
             Property::WhiteSpace,
@@ -919,6 +929,7 @@ impl Computed {
                 Property::UnicodeBidi => Value::UnicodeBidi(parent.unwrap_or(initial).unicode_bidi),
         Property::Direction => Value::Direction(parent.unwrap_or(initial).direction),
                 Property::TextAlign => Value::TextAlign(parent.unwrap_or(initial).text_align),
+                Property::VerticalAlign => Value::VerticalAlign(initial.vertical_align),
                 Property::ListStyleType => Value::ListStyleNone(parent.unwrap_or(initial).list_style_none),
                 Property::Visibility => Value::Visibility(parent.unwrap_or(initial).positioned.hidden),
                 Property::WhiteSpace => if parent.unwrap_or(initial).white_space_pre { Value::WhiteSpacePre } else { Value::WhiteSpaceNowrap(parent.unwrap_or(initial).white_space_nowrap) },
@@ -1011,6 +1022,7 @@ impl Computed {
                 Value::Margin(margin) if property == Property::MarginBottom => {
                     computed.margin_bottom = margin;
                 }
+                Value::VerticalAlign(align) if property==Property::VerticalAlign=>{computed.vertical_align=align;}
                 Value::TextAlign(align) if property == Property::TextAlign => {
                     computed.text_align = align;
                 }
@@ -1251,6 +1263,7 @@ fn resolve(
         Property::UnicodeBidi => Value::UnicodeBidi(initial.unicode_bidi),
         Property::Direction => Value::Direction(initial.direction),
         Property::TextAlign => Value::TextAlign(initial.text_align),
+        Property::VerticalAlign => Value::VerticalAlign(initial.vertical_align),
         Property::ListStyleType => Value::ListStyleNone(initial.list_style_none),
         Property::Visibility => Value::Visibility(initial.positioned.hidden),
         Property::WhiteSpace => if initial.white_space_pre { Value::WhiteSpacePre } else { Value::WhiteSpaceNowrap(initial.white_space_nowrap) },
@@ -1304,6 +1317,7 @@ fn resolve(
         Property::UnicodeBidi => Value::UnicodeBidi(parent.unwrap_or(initial).unicode_bidi),
         Property::Direction => Value::Direction(parent.unwrap_or(initial).direction),
         Property::TextAlign => Value::TextAlign(parent.unwrap_or(initial).text_align),
+        Property::VerticalAlign => Value::VerticalAlign(parent.unwrap_or(initial).vertical_align),
         Property::ListStyleType => Value::ListStyleNone(parent.unwrap_or(initial).list_style_none),
         Property::Visibility => Value::Visibility(parent.unwrap_or(initial).positioned.hidden),
         Property::WhiteSpace => if parent.unwrap_or(initial).white_space_pre { Value::WhiteSpacePre } else { Value::WhiteSpaceNowrap(parent.unwrap_or(initial).white_space_nowrap) },
@@ -1451,6 +1465,7 @@ mod tests {
             direction: Direction::Ltr,
         unicode_bidi: UnicodeBidi::Normal,
             text_align: TextAlign::Initial,
+            vertical_align: VerticalAlign::Baseline,
         list_style_none: false,
         white_space_nowrap: false,
         white_space_pre: false,
@@ -1503,6 +1518,7 @@ mod tests {
                 direction: Direction::Ltr,
         unicode_bidi: UnicodeBidi::Normal,
                 text_align: TextAlign::Initial,
+                vertical_align: VerticalAlign::Baseline,
         list_style_none: false,
         white_space_nowrap: false,
         white_space_pre: false,
@@ -1662,6 +1678,7 @@ mod tests {
             direction: Direction::Ltr,
         unicode_bidi: UnicodeBidi::Normal,
             text_align: TextAlign::Initial,
+            vertical_align: VerticalAlign::Baseline,
         list_style_none: false,
         white_space_nowrap: false,
         white_space_pre: false,
@@ -1723,6 +1740,7 @@ mod tests {
                     direction: Direction::Ltr,
         unicode_bidi: UnicodeBidi::Normal,
                     text_align: TextAlign::Initial,
+                    vertical_align: VerticalAlign::Baseline,
         list_style_none: false,
         white_space_nowrap: false,
         white_space_pre: false,

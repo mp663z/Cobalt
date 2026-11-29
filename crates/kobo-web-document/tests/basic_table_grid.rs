@@ -1050,3 +1050,40 @@ fn legacy_table_width_loses_to_author_mobile_rule() {
     let (fills, _) = normalized_fills_and_glyphs(html, 400);
     assert_eq!(fills[0].width, 400, "{fills:?}");
 }
+
+#[test]
+fn table_inline_cells_align_top_middle_bottom_inside_row_height() {
+    let html=br"<style>body{margin:0}td{height:100px;padding:4px;background:#123456} .t{vertical-align:top}.m{vertical-align:middle}.b{vertical-align:bottom}</style><table><tr><td class=t>A</td><td class=m>B</td><td class=b>C</td></tr></table>";
+    let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html);
+    let style=kobo_web_document::parse_basic_style_tree(&bytes,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+    let (commands,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
+    assert!(stats.skips.is_empty(),"{:?}",stats.skips);
+    assert!(!stats.approximations.contains_key("table-cell-top-align"),"{:?}",stats.approximations);
+    let ys:Vec<_>=commands.iter().filter_map(|c|match c{Command::GlyphRun{layout,..}=>Some(layout.y),_=>None}).collect();
+    assert_eq!(ys.len(),3);
+    assert_eq!(ys[1]-ys[0],40,"{ys:?}");
+    assert_eq!(ys[2]-ys[0],80,"{ys:?}");
+    let fills:Vec<_>=commands.iter().filter_map(|c|match c{Command::Fill{rect,color:Rgb(0x12,0x34,0x56),..}=>Some(rect),_=>None}).collect();
+    assert_eq!(fills.len(),3);
+    assert!(fills.iter().all(|r|r.y==fills[0].y&&r.height==108));
+}
+
+#[test]
+fn baseline_table_cells_keep_honest_alignment_fallback() {
+    let html=br"<table><tr><td>A</td><td>B</td></tr></table>";
+    let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html);
+    let style=kobo_web_document::parse_basic_style_tree(&bytes,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+    let (_,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
+    assert_eq!(stats.approximations.get("table-cell-top-align"),Some(&1));
+}
+
+#[test]
+fn vertical_align_is_noninherited_and_exact_consumers_refuse_noninitial_value() {
+    use kobo_web_document::computed_style::VerticalAlign;
+    let html=br"<style>table{vertical-align:bottom} .x{vertical-align:inherit}.y{vertical-align:initial}</style><table><tr><td>A</td></tr></table><div style='vertical-align:bottom'><span class=x>X</span><span class=y>Y</span></div>";
+    let style=kobo_web_document::parse_basic_style_tree(html,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+    assert_eq!(style.nodes.iter().find(|n|n.tag=="td").unwrap().style.vertical_align,VerticalAlign::Baseline);
+    let spans:Vec<_>=style.nodes.iter().filter(|n|n.tag=="span").map(|n|n.style.vertical_align).collect();
+    assert_eq!(spans,vec![VerticalAlign::Bottom,VerticalAlign::Baseline]);
+    assert!(BoxTree::from_style(&style).unsupported);
+}

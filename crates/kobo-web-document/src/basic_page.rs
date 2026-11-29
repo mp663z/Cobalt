@@ -267,6 +267,9 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                 return Err("bounded");
             }
             let node = &self.tree.boxes[index];
+            if node.style.vertical_align != crate::computed_style::VerticalAlign::Baseline {
+                self.stats.approx("inline-vertical-align-unmodelled");
+            }
             if node.style.color != block_color {
                 mixed_color = true;
             }

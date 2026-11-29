@@ -2769,6 +2769,11 @@ impl BoxTree {
                 continue;
             }
             let node = &styled.nodes[source];
+            // Only Page's table painter handles this subset. Exact consumers refuse it.
+            if node.style.vertical_align != crate::computed_style::VerticalAlign::Baseline {
+                tree.unsupported = true;
+            }
+
             // <picture> with a qualifying img child: the box tree cannot
             // keep a block-level image inside the inline chain, so the
             // picture element vanishes and its children attach to the

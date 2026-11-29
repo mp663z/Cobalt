@@ -544,7 +544,7 @@ impl<F: FontProvider> Painter<'_, F> {
         if columns.overflows {
             self.stats.approx("table-min-content-overflow");
         }
-        self.stats.approx("table-cell-top-align");
+
         let outer_width = columns
             .width
             .checked_add(width_edges)
@@ -618,6 +618,7 @@ impl<F: FontProvider> Painter<'_, F> {
         let entry = commands.len();
         let mut y = top + i64::from(style.padding_top) + 2;
         let mut group_extents: Vec<(usize, i64, i64)> = Vec::new();
+        let mut alignment_fallback=false;
         for (row_number, row) in grid.iter().enumerate() {
             let row_entry = commands.len();
             let mut cell_x = grid_x + 2;
@@ -705,29 +706,28 @@ impl<F: FontProvider> Painter<'_, F> {
                     0
                 };
                 height = height.max(natural.max(declared).max(minimum));
-                painted_cells.push((cell, cell_x, width, ink, block_cell));
+                painted_cells.push((cell, cell_x, width, ink, block_cell,natural));
                 cell_x += i64::from(width) + 2;
             }
-            for (cell, cell_x, width, ink, block_cell) in painted_cells {
+            // Baseline alignment still uses the disclosed top-aligned fallback.
+            // Block cells retain their unshifted decoration until their paint is separable.
+            if painted_cells.iter().any(|(cell,_,_,_,block,_)|{
+                let align=self.tree.boxes[*cell].style.vertical_align;
+                align==crate::computed_style::VerticalAlign::Baseline || (*block && align!=crate::computed_style::VerticalAlign::Top)
+            }) {alignment_fallback=true;}
+            for (cell, cell_x, width, mut ink, block_cell,natural) in painted_cells {
+                let align=self.tree.boxes[cell].style.vertical_align;
+                let dy=if block_cell{0}else{match align{crate::computed_style::VerticalAlign::Middle=>(height-natural).max(0)/2,crate::computed_style::VerticalAlign::Bottom=>(height-natural).max(0),_=>0}};
                 if block_cell {
-                    // The block pass filled only the content height; the cell's background spans
-                    // the whole row, so lay the row-tall fill under it (same colour, same cell).
-                    if let Some(color) = self.tree.boxes[cell].style.used_background_color() {
-                        table_fill(
-                            commands,
-                            commands.len(),
-                            cell_x,
-                            y,
-                            width,
-                            height,
-                            color,
-                            self.tree.boxes[cell].source,
-                        )?;
-                    }
+                    if let Some(color)=self.tree.boxes[cell].style.used_background_color(){table_fill(commands,commands.len(),cell_x,y,width,height,color,self.tree.boxes[cell].source)?;}
                     commands.extend(ink);
-                    self.stats.blocks_painted += 1;
+                    self.stats.blocks_painted+=1;
                     continue;
                 }
+                if dy>0 {for command in &mut ink {
+                    let shift=|r:&mut crate::display_list::Rect|->Result<(),&'static str>{r.y=i32::try_from(i64::from(r.y)+dy).map_err(|_|"table-cell-vertical-overflow")?;Ok(())};
+                    match command{Command::Fill{rect,..}|Command::PushClip(rect)=>shift(rect)?,Command::BgImage{area,..}=>shift(area)?,Command::GlyphRun{bounds,layout,..}=>{shift(bounds)?;shift(layout)?;},Command::PopClip=>{}}
+                }}
                 if let Some(color) = self.tree.boxes[cell].style.used_background_color() {
                     table_fill(
                         commands,
@@ -812,6 +812,7 @@ impl<F: FontProvider> Painter<'_, F> {
                 self.tree.boxes[table].source,
             )?;
         }
+        if alignment_fallback{self.stats.approx("table-cell-top-align");}
         self.table_box_border(table, x, top, outer_width, y - top, commands)?;
         self.stats.blocks_painted += 1;
         self.table_outer_width = outer_width;

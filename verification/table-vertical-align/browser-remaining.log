@@ -1,0 +1,186 @@
+
+running 1 test
+test tests::painted_page_buttons_keep_the_reading_place_across_back_and_forward ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 22.88s
+
+
+running 1 test
+test tests::painted_scroll_is_a_real_offset_clamped_to_content_and_keeps_links ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 3.91s
+
+
+running 1 test
+test tests::pending_navigation_keeps_the_browser_header_and_exposes_stop_in_the_row ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.23s
+
+
+running 1 test
+test tests::pending_page_panels_do_not_survive_into_a_failure_screen ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.35s
+
+
+running 1 test
+test tests::persistent_address_field_is_above_native_and_painted_content ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.67s
+
+
+running 1 test
+test tests::physical_page_keys_do_not_move_the_document_behind_an_open_panel ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 4.56s
+
+
+running 1 test
+test tests::pictures_further_on_wait_until_their_screen_is_read ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.26s
+
+
+running 1 test
+test tests::post_review_does_not_send_and_cancel_returns_to_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.23s
+
+
+running 1 test
+test tests::readonly_single_line_is_successful_but_never_opens_editor ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.22s
+
+
+running 1 test
+test tests::readonly_textarea_is_submitted_but_cannot_be_edited ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.22s
+
+
+running 1 test
+test tests::runtime_back_closes_inline_keyboard_before_leaving_the_document ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.27s
+
+
+running 1 test
+test tests::runtime_back_is_offered_to_native_subviews_and_returns_without_leaving_browser ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.99s
+
+
+running 1 test
+test tests::samples_action_opens_the_sample_index ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.23s
+
+
+running 1 test
+test tests::scroll_place_returns_on_back_and_only_visible_scrolled_links_open ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 6.19s
+
+
+running 1 test
+test tests::sections_jump_to_headings_and_return_to_page ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.95s
+
+
+running 1 test
+test tests::single_line_maxlength_blocks_growth_but_allows_deletion_and_exact_save ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.22s
+
+
+running 1 test
+test tests::sixteen_sheet_queue_preserves_order_and_bounds_total_bytes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.71s
+
+
+running 1 test
+test tests::sphinx_page_callback_cost_probe ... ignored, manual performance probe, frozen real page
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test tests::start_search_submits_words_and_library_returns_to_start ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.15s
+
+
+running 1 test
+test tests::textarea_defaults_newlines_save_cancel_and_get_submission ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.23s
+
+
+running 1 test
+test tests::textarea_limit_preserves_overlong_defaults_and_unicode ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.23s
+
+
+running 1 test
+test tests::textarea_maxlength_stops_insertions_without_truncating_defaults ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.22s
+
+
+running 1 test
+test tests::the_address_field_searches_for_words ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.45s
+
+
+running 1 test
+test tests::the_links_list_follows_links_too ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.27s
+
+
+running 1 test
+test tests::the_links_list_for_a_page_of_many_links_fits_and_offers_this_page ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.83s
+
+
+running 1 test
+test tests::the_loading_screen_counts_the_wait_and_stops_when_the_page_arrives ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.22s
+
+
+running 1 test
+test tests::zoom_anchor_is_a_source_byte_not_a_reflowed_line_number ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 11.72s
+
+
+running 1 test
+test tests::zoom_at_document_start_keeps_the_top_margin ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 6.34s
+
+
+running 1 test
+test tests::zoom_controls_live_in_a_deliberate_panel_not_the_browsing_row ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 2.05s
+
+
+running 1 test
+test tests::zoom_panel_controls_fit_portrait_and_landscape_at_all_text_sizes ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 1.50s
+
+
+running 1 test
+test tests::zoom_reflows_around_the_source_glyph_instead_of_jumping_to_top ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 6.35s
+
