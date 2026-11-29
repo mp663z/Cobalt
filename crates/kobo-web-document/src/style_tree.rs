@@ -2703,6 +2703,14 @@ pub(crate) fn properties_with(
             ] {
                 result.push((property, Value::Initial, important));
             }
+            if value.contains("url(") {
+                let authored = cleaned.trim().get(..value.len()).unwrap_or(value);
+                match background_shorthand_image(authored) {
+                    Some(list) => result.extend(list.into_iter().map(|(p, v)| (p, v, important))),
+                    None => unsupported = true,
+                }
+                continue;
+            }
         }
         // Explicit non-admission for inline glyph/visibility changes, including
         // empty ancestors. Never classify these as harmless bare phrases. CROSS-REF (FL21): under the ext entry ONLY, the
@@ -5377,6 +5385,101 @@ fn parse_url_item(item: &str) -> Option<&str> {
     let bad = |c: char| c == '\\' || c.is_control() || c.is_whitespace() && !target.starts_with("data:");
     (!target.is_empty() && target.len() <= MAX_BG_URL_LEN && !target.chars().any(bad))
         .then_some(target)
+}
+
+/// Whitespace tokens of a shorthand, split outside parentheses and quotes, with
+/// a `/` outside them as its own token.
+fn split_bg_tokens(value: &str) -> Vec<&str> {
+    let (mut out, mut depth, mut quote, mut start) = (Vec::new(), 0usize, None, None::<usize>);
+    for (at, ch) in value.char_indices() {
+        let top = quote.is_none() && depth == 0;
+        let split = top && (ch.is_ascii_whitespace() || ch == '/');
+        if split {
+            if let Some(from) = start.take() {
+                out.push(&value[from..at]);
+            }
+            if ch == '/' {
+                out.push(&value[at..=at]);
+            }
+            continue;
+        }
+        start.get_or_insert(at);
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(ch),
+            (None, '(') => depth += 1,
+            (None, ')') => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+    }
+    if let Some(from) = start {
+        out.push(&value[from..]);
+    }
+    out
+}
+
+/// `background:` with one `url()` layer: image, repeat, position, `/ size` and
+/// colour. Anything else (extra layers, gradients, var(), attachment, origin,
+/// clip, stray tokens) is `None`, so the declaration stays unsupported.
+fn background_shorthand_image(authored: &str) -> Option<Declared> {
+    if split_bg_layers(authored).len() != 1 {
+        return None;
+    }
+    let (mut url, mut color, mut slash) = (None, None, false);
+    let (mut repeat, mut pos, mut size) = (Vec::new(), Vec::new(), Vec::new());
+    for token in split_bg_tokens(authored) {
+        let lower = token.to_ascii_lowercase();
+        if token == "/" {
+            if slash || pos.is_empty() {
+                return None;
+            }
+            slash = true;
+        } else if lower.starts_with("url(") {
+            if url.replace(parse_url_item(token)?).is_some() {
+                return None;
+            }
+        } else if slash && size.len() < 2 && (parse_bg_dim(&lower).is_some() || matches!(lower.as_str(), "cover" | "contain")) {
+            size.push(lower);
+        } else if slash && size.is_empty() {
+            return None;
+        } else if matches!(lower.as_str(), "repeat" | "repeat-x" | "repeat-y" | "no-repeat") {
+            repeat.push(lower);
+        } else if !slash && parse_bg_pos_token(&lower).is_some() {
+            pos.push(lower);
+        } else if color.is_none() {
+            color = Some(match lower.as_str() {
+                "transparent" => Value::BackgroundColor(None),
+                "currentcolor" => Value::BackgroundCurrentColor,
+                _ => Value::BackgroundColor(Some(opaque_color(&lower)?)),
+            });
+        } else {
+            return None;
+        }
+    }
+    if slash && size.is_empty() {
+        return None;
+    }
+    let id = bg_url_intern(url?)?;
+    let mut out = vec![
+        (Property::BackgroundLayers, Value::BackgroundLayers(1)),
+        (Property::BackgroundImageUrl, Value::BackgroundImage(id)),
+    ];
+    if !repeat.is_empty() {
+        let (x, y) = parse_bg_repeat(&repeat.join(" "))?;
+        out.push((Property::BackgroundRepeat, Value::BackgroundRepeat(x, y)));
+    }
+    if !pos.is_empty() {
+        let (x, y) = parse_bg_position(&pos.join(" "))?;
+        out.push((Property::BackgroundPosition, Value::BackgroundPosition(x, y)));
+    }
+    if !size.is_empty() {
+        out.push((Property::BackgroundSize, Value::BackgroundSize(parse_bg_size(&size.join(" "))?)));
+    }
+    if let Some(color) = color {
+        out.push((Property::BackgroundColor, color));
+    }
+    Some(out)
 }
 
 fn parse_bg_dim(token: &str) -> Option<crate::bg_image::Dim> {

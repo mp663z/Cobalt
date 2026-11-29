@@ -218,3 +218,65 @@ fn a_supplied_bitmap_paints_pixels_and_without_one_the_page_is_unchanged() {
         plain
     );
 }
+
+fn shorthand_decor(style: &str) -> (Option<kobo_web_document::style_tree::StyleTree>, bool) {
+    let html = format!("<!doctype html><p style='{style}'>ab</p>");
+    let tree = kobo_web_document::parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT);
+    let unsupported = tree.unsupported;
+    (Some(tree), unsupported)
+}
+
+#[test]
+fn shorthand_one_layer_sets_image_repeat_position_size_and_colour() {
+    let (tree, bad) = shorthand_decor(
+        "background:#ff0000 URL(Img/A.png) no-repeat 10px 20px/8px 4px",
+    );
+    let tree = tree.unwrap();
+    assert!(!bad);
+    assert_eq!(tree.bg_urls, vec!["Img/A.png".to_owned()]);
+    let p = tree.nodes.iter().find(|n| n.tag == "p").unwrap();
+    assert_eq!(p.style.background_color, Some(0xff_00_00));
+    assert_ne!(p.style.decor.image, 0);
+    let spec = p.style.decor.bg;
+    assert_eq!((spec.repeat_x, spec.repeat_y), (false, false));
+    assert_eq!((spec.x, spec.y), (Pos::Px(10), Pos::Px(20)));
+    assert_eq!(spec.size, Size::Explicit(Dim::Px(8), Dim::Px(4)));
+}
+
+#[test]
+fn shorthand_defaults_slash_forms_and_data_urls() {
+    let (tree, bad) = shorthand_decor("background:url(data:image/svg+xml;base64,AB/C=) center/cover");
+    let tree = tree.unwrap();
+    assert!(!bad);
+    assert_eq!(tree.bg_urls, vec!["data:image/svg+xml;base64,AB/C=".to_owned()]);
+    let p = tree.nodes.iter().find(|n| n.tag == "p").unwrap();
+    assert_eq!(p.style.decor.bg.size, Size::Cover);
+    assert_eq!((p.style.decor.bg.x, p.style.decor.bg.y), (Pos::Percent(50), Pos::Percent(50)));
+    assert!(p.style.decor.bg.repeat_x && p.style.decor.bg.repeat_y);
+    // image alone; a later shorthand without it resets everything
+    let (tree, bad) = shorthand_decor("background:url(a.png);background:red");
+    let tree = tree.unwrap();
+    assert!(!bad);
+    let p = tree.nodes.iter().find(|n| n.tag == "p").unwrap();
+    assert_eq!(p.style.decor.image, 0);
+    assert_eq!(p.style.background_color, Some(0xff_00_00));
+}
+
+#[test]
+fn shorthand_refuses_multi_layer_gradient_var_and_unmodelled_parts() {
+    for style in [
+        "background:url(a.png),url(b.png)",
+        "background:url(a.png),red",
+        "background:linear-gradient(red,blue) url(a.png)",
+        "background:var(--x) url(a.png)",
+        "background:url(a.png) fixed",
+        "background:url(a.png) padding-box",
+        "background:url(a.png) red blue",
+        "background:url(a.png) 1px 2px 3px",
+        "background:url(a.png) no-repeat repeat-x",
+        "background:url(a.png)/cover",
+    ] {
+        let (_, bad) = shorthand_decor(style);
+        assert!(bad, "{style}");
+    }
+}
