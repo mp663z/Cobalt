@@ -1307,6 +1307,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         }
         // Background: padding box, inserted behind everything this subtree
         // emitted. The root's background is the canvas fill (already first).
+        let mut bg_color_inserted = false;
         if Some(index) != self.tree.roots.first().copied() {
             if let Some(color) = style.used_background_color() {
                 let bw = if self.table_stack_depth > 0 {
@@ -1344,7 +1345,45 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                             },
                         );
                         self.stats.fills += 1;
+                        bg_color_inserted = true;
                     }
+                }
+            }
+            // A background image goes directly above that box's colour and
+            // below everything the box contains. The bitmap is supplied by the
+            // host when it rasterizes; with none supplied this paints nothing.
+            if style.decor.image != 0 {
+                let bw = if self.table_stack_depth > 0 {
+                    i64::from(width)
+                } else {
+                    pad_left + i64::from(width) + pad_right
+                };
+                let bh = pad_top + content_height + pad_bot;
+                if let (true, Ok(x), Ok(y), Ok(w), Ok(h)) = (
+                    bw > 0 && bh > 0,
+                    i32::try_from(content_x),
+                    i32::try_from(top),
+                    u32::try_from(bw),
+                    u32::try_from(bh),
+                ) {
+                    list.insert(
+                        bg_insert_at + usize::from(bg_color_inserted),
+                        Command::BgImage {
+                            area: Rect {
+                                x,
+                                y,
+                                width: w,
+                                height: h,
+                            },
+                            spec: style.decor.bg,
+                            source: Source {
+                                node: self.tree.boxes[index].source,
+                                action: None,
+                                text_range: None,
+                            },
+                        },
+                    );
+                    self.stats.approx("background-image-placed");
                 }
             }
         }

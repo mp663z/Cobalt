@@ -199,6 +199,9 @@ pub(crate) struct PageView {
     commands: Vec<Command>,
     stats: PartialStats,
     images: std::collections::BTreeMap<usize, (Rgb, Option<kobo_image::Picture>)>,
+    /// Decoded CSS background bitmaps by style node. Empty means every
+    /// `Command::BgImage` paints nothing.
+    pub(crate) bg_bitmaps: std::collections::BTreeMap<usize, kobo_web_document::bg_image::Bitmap>,
     /// Link targets in first-paint order; `TapMap` actions index this.
     links: Vec<String>,
     /// Tap targets resolved at paint time: `(rect, link index)`.
@@ -400,6 +403,7 @@ impl PageView {
             commands,
             stats,
             images,
+            bg_bitmaps: Default::default(),
             links,
             targets,
             content_height,
@@ -622,6 +626,32 @@ impl PageView {
                         &clips,
                     );
                 }
+                Command::BgImage { area, spec, source } => {
+                    let Some(bitmap) = source.node.and_then(|node| self.bg_bitmaps.get(&node))
+                    else {
+                        continue;
+                    };
+                    let Some(shifted) = shift(area, top, bottom) else {
+                        continue;
+                    };
+                    if let Some(clip) = clip_bounds(&clips, self.scale, width, height) {
+                        kobo_web_document::bg_image::composite(
+                            &mut buffer,
+                            width,
+                            3,
+                            clip,
+                            self.scale,
+                            (
+                                i64::from(shifted.x),
+                                i64::from(shifted.y),
+                                shifted.width,
+                                shifted.height,
+                            ),
+                            spec,
+                            bitmap,
+                        );
+                    }
+                }
                 Command::PushClip(rect) => {
                     clips.push(shift(rect, top, bottom).unwrap_or(Rect {
                         x: 0,
@@ -755,7 +785,7 @@ fn link_targets(tree: &StyleTree, commands: &mut [Command]) -> (Vec<String>, Vec
         let (rect, source) = match command {
             Command::Fill { rect, source, .. } => (rect, source),
             Command::GlyphRun { layout, source, .. } => (layout, source),
-            Command::PushClip(_) | Command::PopClip => continue,
+            Command::BgImage { .. } | Command::PushClip(_) | Command::PopClip => continue,
         };
         let Some(node) = source.node else {
             continue;
@@ -815,7 +845,10 @@ fn paginate(commands: &[Command], content_height: u32, page_height: u32) -> Vec<
         let rect = match command {
             Command::GlyphRun { layout, .. } => Some(layout),
             Command::Fill { rect, .. } if !has_text => Some(rect),
-            Command::Fill { .. } | Command::PushClip(_) | Command::PopClip => None,
+            Command::Fill { .. }
+            | Command::BgImage { .. }
+            | Command::PushClip(_)
+            | Command::PopClip => None,
         };
         if let Some(rect) = rect {
             ink.push((
@@ -1074,7 +1107,7 @@ impl TapMap {
             let (rect, source) = match command {
                 Command::Fill { rect, source, .. } => (rect, source),
                 Command::GlyphRun { layout, source, .. } => (layout, source),
-                Command::PushClip(_) | Command::PopClip => continue,
+                Command::BgImage { .. } | Command::PushClip(_) | Command::PopClip => continue,
             };
             if let Some(action) = source.action {
                 targets.push((*rect, action));
@@ -1188,6 +1221,7 @@ mod tests {
             commands,
             stats: PartialStats::default(),
             images: Default::default(),
+            bg_bitmaps: Default::default(),
             links: vec![],
             targets: vec![],
             content_height: 200,
@@ -1207,6 +1241,7 @@ mod tests {
             commands: vec![fill(5, 5, 10, 10, None)],
             stats: PartialStats::default(),
             images: Default::default(),
+            bg_bitmaps: Default::default(),
             links: Vec::new(),
             targets: Vec::new(),
             content_height: 100,
@@ -1233,6 +1268,7 @@ mod tests {
             commands: vec![fill(0, 60, 20, 10, None)],
             stats: PartialStats::default(),
             images: Default::default(),
+            bg_bitmaps: Default::default(),
             links: Vec::new(),
             targets: Vec::new(),
             content_height: 100,
@@ -1256,6 +1292,7 @@ mod tests {
             commands: vec![fill(0, 0, 4, 4, None)],
             stats: PartialStats::default(),
             images: Default::default(),
+            bg_bitmaps: Default::default(),
             links: Vec::new(),
             targets: Vec::new(),
             content_height: 10,
@@ -1823,6 +1860,7 @@ mod picture_region_tests {
         let view = PageView {
             commands: Vec::new(),
             images: Default::default(),
+            bg_bitmaps: Default::default(),
             targets: vec![
                 (
                     Rect {

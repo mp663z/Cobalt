@@ -78,11 +78,16 @@ pub enum Property {
     BorderLeftColor,
     BackgroundClip,
     BackgroundLayers,
+    /// `background-image: url(...)`: index into the style tree's URL table plus one; 0 is none.
+    BackgroundImageUrl,
+    BackgroundSize,
+    BackgroundPosition,
+    BackgroundRepeat,
 }
 
 impl Property {
     /// Properties kept together in [`Decor`]: none of them is inherited.
-    const DECOR: [Self; 14] = [
+    const DECOR: [Self; 18] = [
         Self::BorderTopWidth,
         Self::BorderRightWidth,
         Self::BorderBottomWidth,
@@ -97,6 +102,10 @@ impl Property {
         Self::BorderLeftColor,
         Self::BackgroundClip,
         Self::BackgroundLayers,
+        Self::BackgroundImageUrl,
+        Self::BackgroundSize,
+        Self::BackgroundPosition,
+        Self::BackgroundRepeat,
     ];
 }
 
@@ -140,6 +149,10 @@ pub struct Decor {
     /// `background-clip` list; it repeats to cover every layer.
     pub clips: [Clip; 4],
     pub clip_len: u8,
+    /// The one background image's URL as an index into the style tree's table
+    /// plus one; 0 means none. Placement is in `bg`.
+    pub image: u16,
+    pub bg: crate::bg_image::Spec,
 }
 
 impl Decor {
@@ -150,6 +163,8 @@ impl Decor {
         layers: 1,
         clips: [Clip::Border; 4],
         clip_len: 1,
+        image: 0,
+        bg: crate::bg_image::Spec::INITIAL,
     };
 
     /// Whether any border would be drawn in a colour other than transparent.
@@ -201,6 +216,12 @@ impl Decor {
                 clips: self.clips,
                 len: self.clip_len,
             },
+            Property::BackgroundImageUrl => Value::BackgroundImage(self.image),
+            Property::BackgroundSize => Value::BackgroundSize(self.bg.size),
+            Property::BackgroundPosition => Value::BackgroundPosition(self.bg.x, self.bg.y),
+            Property::BackgroundRepeat => {
+                Value::BackgroundRepeat(self.bg.repeat_x, self.bg.repeat_y)
+            }
             _ => Value::BackgroundLayers(self.layers),
         }
     }
@@ -224,6 +245,16 @@ impl Decor {
                 self.clip_len = len;
             }
             (Property::BackgroundLayers, Value::BackgroundLayers(n)) => self.layers = n,
+            (Property::BackgroundImageUrl, Value::BackgroundImage(id)) => self.image = id,
+            (Property::BackgroundSize, Value::BackgroundSize(size)) => self.bg.size = size,
+            (Property::BackgroundPosition, Value::BackgroundPosition(x, y)) => {
+                self.bg.x = x;
+                self.bg.y = y;
+            }
+            (Property::BackgroundRepeat, Value::BackgroundRepeat(x, y)) => {
+                self.bg.repeat_x = x;
+                self.bg.repeat_y = y;
+            }
             _ => unreachable!("resolved decor value has the wrong type"),
         }
     }
@@ -380,6 +411,10 @@ pub enum Value {
         len: u8,
     },
     BackgroundLayers(u8),
+    BackgroundImage(u16),
+    BackgroundSize(crate::bg_image::Size),
+    BackgroundPosition(crate::bg_image::Pos, crate::bg_image::Pos),
+    BackgroundRepeat(bool, bool),
     FontFamily(Option<GenericFamily>, Option<crate::font_family::FamilyKey>),
     FontSize(u32),
     FontSizePercent(u32),

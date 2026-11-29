@@ -144,6 +144,8 @@ pub struct StyleTree {
     /// refused, so existing parse behavior is unchanged; the basic painter
     /// folds this into its skip census.
     pub generated_pseudo_skips: usize,
+    /// Authored `background-image: url()` targets; `Decor::image` is an index plus one.
+    pub bg_urls: Vec<String>,
 }
 
 struct MatchedRule {
@@ -351,6 +353,7 @@ impl StyleTree {
         let mut tree = Self::default();
         tree.ext = ext_selectors;
         let mut fam = crate::font_family::FamilyTable::new();
+        bg_urls_reset();
         let (mut rules, deferred_table, incomplete, claimed, pseudo_skips) = matched_rules(
             nodes,
             sheets,
@@ -1509,6 +1512,7 @@ impl StyleTree {
         tree.diagnostics.retained_nodes = tree.nodes.len();
         tree.diagnostics.match_attempts = match_work;
         tree.families = Some(fam.freeze());
+        tree.bg_urls = bg_urls_take();
         tree
     }
 }
@@ -2586,8 +2590,17 @@ pub(crate) fn properties_with(
         // Every accepted background has no image. An explicit `none` makes
         // that invariant clear without manufacturing a color declaration or
         // changing its cascade order. Other image values remain unsupported.
-        if name == "background-image" || name == "background-clip" {
-            match background_layers(&name, value) {
+        if matches!(
+            name.as_str(),
+            "background-image"
+                | "background-clip"
+                | "background-size"
+                | "background-position"
+                | "background-repeat"
+        ) {
+            // `value` is lowercased; a URL keeps its authored case.
+            let authored = cleaned.trim().get(..value.len()).unwrap_or(value);
+            match background_layers(&name, value, authored) {
                 Some(list) => {
                     result.extend(
                         list.into_iter()
@@ -2674,6 +2687,14 @@ pub(crate) fn properties_with(
             // The shorthand resets every background longhand it omits.
             result.push((Property::BackgroundClip, Value::Initial, important));
             result.push((Property::BackgroundLayers, Value::Initial, important));
+            for property in [
+                Property::BackgroundImageUrl,
+                Property::BackgroundSize,
+                Property::BackgroundPosition,
+                Property::BackgroundRepeat,
+            ] {
+                result.push((property, Value::Initial, important));
+            }
         }
         // Explicit non-admission for inline glyph/visibility changes, including
         // empty ancestors. Never classify these as harmless bare phrases. CROSS-REF (FL21): under the ext entry ONLY, the
@@ -5268,25 +5289,237 @@ fn border_declarations(name: &str, value: &str, ext: bool) -> BorderParse {
     BorderParse::Declared(out)
 }
 
-/// `background-image` only counts layers (every one must be `none`), and
-/// `background-clip` lists the clip of each layer.
-fn background_layers(name: &str, value: &str) -> Option<Declared> {
+/// Most distinct background image URLs one document may carry.
+const MAX_BG_URLS: usize = 32;
+/// Longest accepted `url()` target, in bytes (a 64 KiB SVG as base64 fits).
+const MAX_BG_URL_LEN: usize = 96 * 1024;
+
+thread_local! {
+    static BG_URLS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn bg_urls_reset() {
+    BG_URLS.with(|urls| urls.borrow_mut().clear());
+}
+
+fn bg_urls_take() -> Vec<String> {
+    BG_URLS.with(|urls| std::mem::take(&mut *urls.borrow_mut()))
+}
+
+/// The table index plus one for `url`, adding it if new. `None` past the cap.
+fn bg_url_intern(url: &str) -> Option<u16> {
+    BG_URLS.with(|urls| {
+        let mut urls = urls.borrow_mut();
+        if let Some(at) = urls.iter().position(|known| known == url) {
+            return u16::try_from(at + 1).ok();
+        }
+        if urls.len() >= MAX_BG_URLS {
+            return None;
+        }
+        urls.push(url.to_owned());
+        u16::try_from(urls.len()).ok()
+    })
+}
+
+/// Splits on commas that are outside parentheses and quotes.
+fn split_bg_layers(value: &str) -> Vec<&str> {
+    let (mut parts, mut depth, mut quote, mut start) = (Vec::new(), 0usize, None, 0usize);
+    for (at, ch) in value.char_indices() {
+        match (quote, ch) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(ch),
+            (None, '(') => depth += 1,
+            (None, ')') => depth = depth.saturating_sub(1),
+            (None, ',') if depth == 0 => {
+                parts.push(value[start..at].trim());
+                start = at + 1;
+            }
+            _ => {}
+        }
+    }
+    parts.push(value[start..].trim());
+    parts
+}
+
+/// The target of one `url(...)` item, in authored case, or `None` for anything
+/// else (gradients, `image-set()`, escapes, trailing tokens).
+fn parse_url_item(item: &str) -> Option<&str> {
+    let lower = item.get(..4)?;
+    if !lower.eq_ignore_ascii_case("url(") || !item.ends_with(')') {
+        return None;
+    }
+    let inner = item[4..item.len() - 1].trim();
+    let target = match inner.as_bytes().first()? {
+        b'"' | b'\'' => {
+            let q = inner.as_bytes()[0];
+            let body = inner.get(1..inner.len().checked_sub(1)?)?;
+            if inner.as_bytes()[inner.len() - 1] != q || body.as_bytes().contains(&q) {
+                return None;
+            }
+            body
+        }
+        _ => inner,
+    };
+    let bad = |c: char| c == '\\' || c.is_control() || c.is_whitespace() && !target.starts_with("data:");
+    (!target.is_empty() && target.len() <= MAX_BG_URL_LEN && !target.chars().any(bad))
+        .then_some(target)
+}
+
+fn parse_bg_dim(token: &str) -> Option<crate::bg_image::Dim> {
+    use crate::bg_image::Dim;
+    if token == "auto" {
+        return Some(Dim::Auto);
+    }
+    if let Some(p) = token.strip_suffix('%') {
+        return p.parse::<u32>().ok().filter(|p| *p <= 10_000).map(Dim::Percent);
+    }
+    if token == "0" {
+        return Some(Dim::Px(0));
+    }
+    token
+        .strip_suffix("px")?
+        .parse::<u32>()
+        .ok()
+        .filter(|px| *px <= 100_000)
+        .map(Dim::Px)
+}
+
+fn parse_bg_size(value: &str) -> Option<crate::bg_image::Size> {
+    use crate::bg_image::Size;
+    let tokens: Vec<&str> = value.split_ascii_whitespace().collect();
+    match tokens.as_slice() {
+        ["cover"] => Some(Size::Cover),
+        ["contain"] => Some(Size::Contain),
+        [one] => Some(Size::Explicit(parse_bg_dim(one)?, crate::bg_image::Dim::Auto)),
+        [a, b] => Some(Size::Explicit(parse_bg_dim(a)?, parse_bg_dim(b)?)),
+        _ => None,
+    }
+}
+
+/// One position token: `Ok(axis hint, value)`. Hint 0 = x only, 1 = y only, 2 = either.
+fn parse_bg_pos_token(token: &str) -> Option<(u8, crate::bg_image::Pos)> {
+    use crate::bg_image::Pos;
+    Some(match token {
+        "left" => (0, Pos::Percent(0)),
+        "right" => (0, Pos::Percent(100)),
+        "top" => (1, Pos::Percent(0)),
+        "bottom" => (1, Pos::Percent(100)),
+        "center" => (2, Pos::Percent(50)),
+        _ => {
+            if let Some(p) = token.strip_suffix('%') {
+                (2, Pos::Percent(p.parse::<i32>().ok().filter(|p| p.abs() <= 10_000)?))
+            } else if token == "0" {
+                (2, Pos::Px(0))
+            } else {
+                let px = token.strip_suffix("px")?.parse::<i32>().ok()?;
+                (2, Pos::Px(px.clamp(-100_000, 100_000)))
+            }
+        }
+    })
+}
+
+fn parse_bg_position(value: &str) -> Option<(crate::bg_image::Pos, crate::bg_image::Pos)> {
+    use crate::bg_image::Pos;
+    let tokens: Vec<&str> = value.split_ascii_whitespace().collect();
+    match tokens.as_slice() {
+        [one] => {
+            let (hint, v) = parse_bg_pos_token(one)?;
+            Some(if hint == 1 {
+                (Pos::Percent(50), v)
+            } else {
+                (v, Pos::Percent(50))
+            })
+        }
+        [a, b] => {
+            let (ha, va) = parse_bg_pos_token(a)?;
+            let (hb, vb) = parse_bg_pos_token(b)?;
+            // `top left` and `center left` swap into x y order; two x-only or
+            // two y-only keywords are invalid.
+            if ha == 1 || hb == 0 {
+                if ha == 0 || hb == 1 {
+                    return None;
+                }
+                Some((vb, va))
+            } else {
+                Some((va, vb))
+            }
+        }
+        _ => None,
+    }
+}
+
+fn parse_bg_repeat(value: &str) -> Option<(bool, bool)> {
+    let tokens: Vec<&str> = value.split_ascii_whitespace().collect();
+    match tokens.as_slice() {
+        ["repeat"] => Some((true, true)),
+        ["repeat-x"] => Some((true, false)),
+        ["repeat-y"] => Some((false, true)),
+        ["no-repeat"] => Some((false, false)),
+        [a, b] => {
+            let axis = |t: &str| match t {
+                "repeat" => Some(true),
+                "no-repeat" => Some(false),
+                _ => None,
+            };
+            Some((axis(a)?, axis(b)?))
+        }
+        _ => None,
+    }
+}
+
+/// `background-image` (one `url()` layer, or every layer `none`),
+/// `background-size`, `-position`, `-repeat`, and `background-clip`'s list.
+/// `authored` is `value` in its original case, for URLs.
+fn background_layers(name: &str, value: &str, authored: &str) -> Option<Declared> {
+    match name {
+        "background-size" => {
+            return parse_bg_size(value)
+                .map(|size| vec![(Property::BackgroundSize, Value::BackgroundSize(size))]);
+        }
+        "background-position" => {
+            return parse_bg_position(value).map(|(x, y)| {
+                vec![(Property::BackgroundPosition, Value::BackgroundPosition(x, y))]
+            });
+        }
+        "background-repeat" => {
+            return parse_bg_repeat(value).map(|(x, y)| {
+                vec![(Property::BackgroundRepeat, Value::BackgroundRepeat(x, y))]
+            });
+        }
+        _ => {}
+    }
     if let Some(keyword) = parse_keyword(value) {
         // An inherited image list is not something this engine tracks.
         return (name == "background-clip").then(|| vec![(Property::BackgroundClip, keyword)]);
     }
+    if name == "background-image" {
+        let items = split_bg_layers(authored);
+        if items.is_empty() || items.len() > 4 {
+            return None;
+        }
+        if items.iter().all(|item| item.eq_ignore_ascii_case("none")) {
+            return Some(vec![
+                (
+                    Property::BackgroundLayers,
+                    Value::BackgroundLayers(u8::try_from(items.len()).ok()?),
+                ),
+                (Property::BackgroundImageUrl, Value::BackgroundImage(0)),
+            ]);
+        }
+        // One url() layer only; a list that mixes in anything else stays unsupported.
+        if let [item] = items.as_slice() {
+            let id = bg_url_intern(parse_url_item(item)?)?;
+            return Some(vec![
+                (Property::BackgroundLayers, Value::BackgroundLayers(1)),
+                (Property::BackgroundImageUrl, Value::BackgroundImage(id)),
+            ]);
+        }
+        return None;
+    }
     let items: Vec<&str> = value.split(',').map(str::trim).collect();
     if items.is_empty() || items.len() > 4 {
         return None;
-    }
-    if name == "background-image" {
-        if items.iter().any(|item| *item != "none") {
-            return None;
-        }
-        return Some(vec![(
-            Property::BackgroundLayers,
-            Value::BackgroundLayers(u8::try_from(items.len()).ok()?),
-        )]);
     }
     let mut clips = [Clip::Border; 4];
     for (slot, item) in clips.iter_mut().zip(&items) {

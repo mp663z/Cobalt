@@ -65,6 +65,10 @@ fn complete_paint_lists_combine_in_order_without_partial_budget_failure() {
     assert_eq!(backgrounds.commands().len(), 2);
 }
 
+// display_list names the background image types through `crate::bg_image`.
+#[path = "../src/bg_image.rs"]
+#[allow(dead_code)]
+mod bg_image;
 #[path = "../src/display_list.rs"]
 mod display_list;
 use display_list::{

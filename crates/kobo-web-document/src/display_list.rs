@@ -53,6 +53,14 @@ pub enum Command {
         color: Rgb,
         source: Source,
     },
+    /// A CSS background image for one node's painting area. Carries only the
+    /// placement; the bitmap is supplied by whoever rasterizes, keyed by
+    /// `source.node`, and a node without one paints nothing.
+    BgImage {
+        area: Rect,
+        spec: crate::bg_image::Spec,
+        source: Source,
+    },
     PushClip(Rect),
     PopClip,
 }
@@ -95,6 +103,17 @@ impl DisplayList {
             .map_err(|_| Error::Allocation)?;
         self.commands.push(command);
         Ok(())
+    }
+
+    /// # Errors
+    /// Fails at the command limit or if command storage cannot grow.
+    pub fn bg_image(
+        &mut self,
+        area: Rect,
+        spec: crate::bg_image::Spec,
+        source: Source,
+    ) -> Result<(), Error> {
+        self.append(Command::BgImage { area, spec, source })
     }
 
     /// # Errors
@@ -210,6 +229,21 @@ impl DisplayList {
     /// # Errors
     /// Fails on an open clip stack, oversized surface, or allocation.
     pub fn rasterize(&self, width: u32, height: u32, background: Rgb) -> Result<Vec<u8>, Error> {
+        self.rasterize_with_bitmaps(width, height, background, &std::collections::BTreeMap::new())
+    }
+
+    /// As [`DisplayList::rasterize`], compositing `Command::BgImage` with the
+    /// bitmap supplied for its node.
+    ///
+    /// # Errors
+    /// As [`DisplayList::rasterize`].
+    pub fn rasterize_with_bitmaps(
+        &self,
+        width: u32,
+        height: u32,
+        background: Rgb,
+        bitmaps: &std::collections::BTreeMap<usize, crate::bg_image::Bitmap>,
+    ) -> Result<Vec<u8>, Error> {
         if self.clip_depth != 0 {
             return Err(Error::UnbalancedClip);
         }
@@ -242,6 +276,26 @@ impl DisplayList {
                     clips[depth] = clips[depth - 1].intersect(Area::from(*rect));
                 }
                 Command::PopClip => depth -= 1,
+                Command::BgImage { area, spec, source } => {
+                    if let Some(bitmap) = source.node.and_then(|node| bitmaps.get(&node)) {
+                        let clip = clips[depth];
+                        crate::bg_image::composite(
+                            &mut out,
+                            width,
+                            4,
+                            (clip.x0, clip.y0, clip.x1, clip.y1),
+                            1,
+                            (
+                                i64::from(area.x),
+                                i64::from(area.y),
+                                area.width,
+                                area.height,
+                            ),
+                            spec,
+                            bitmap,
+                        );
+                    }
+                }
                 Command::Fill { rect, color, .. } => {
                     paint(&mut out, width, clips[depth], *rect, *color, None);
                 }
