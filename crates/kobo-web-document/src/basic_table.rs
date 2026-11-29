@@ -661,11 +661,11 @@ impl<F: FontProvider> Painter<'_, F> {
                     self.table_inline_children(cell)?
                 };
                 let text_height = if block_cell {
-                    // Blocks and nested tables inside the cell lay out as a block stack at the
-                    // cell's column width; that pass paints the cell's own background and border.
+                    // Measure child content without the cell's declared height or decoration.
+                    // The row pass owns its background and border, even when content shifts.
                     self.table_stack_depth += 1;
                     let height =
-                        self.layout_block_contents(cell, cell_x, y, width, &mut ink, _origin);
+                        self.layout_block_contents(cell, cell_x, y, width, &mut ink, _origin, true);
                     self.table_stack_depth -= 1;
                     height - i64::from(cs.padding_top) - i64::from(cs.padding_bottom)
                 } else if children.is_empty() {
@@ -710,20 +710,13 @@ impl<F: FontProvider> Painter<'_, F> {
                 cell_x += i64::from(width) + 2;
             }
             // Baseline alignment still uses the disclosed top-aligned fallback.
-            // Block cells retain their unshifted decoration until their paint is separable.
-            if painted_cells.iter().any(|(cell,_,_,_,block,_)|{
+            if painted_cells.iter().any(|(cell,_,_,_,_,_)|{
                 let align=self.tree.boxes[*cell].style.vertical_align;
-                align==crate::computed_style::VerticalAlign::Baseline || (*block && align!=crate::computed_style::VerticalAlign::Top)
+                align==crate::computed_style::VerticalAlign::Baseline
             }) {alignment_fallback=true;}
-            for (cell, cell_x, width, mut ink, block_cell,natural) in painted_cells {
+            for (cell, cell_x, width, mut ink, _block_cell,natural) in painted_cells {
                 let align=self.tree.boxes[cell].style.vertical_align;
-                let dy=if block_cell{0}else{match align{crate::computed_style::VerticalAlign::Middle=>(height-natural).max(0)/2,crate::computed_style::VerticalAlign::Bottom=>(height-natural).max(0),_=>0}};
-                if block_cell {
-                    if let Some(color)=self.tree.boxes[cell].style.used_background_color(){table_fill(commands,commands.len(),cell_x,y,width,height,color,self.tree.boxes[cell].source)?;}
-                    commands.extend(ink);
-                    self.stats.blocks_painted+=1;
-                    continue;
-                }
+                let dy=match align{crate::computed_style::VerticalAlign::Middle=>(height-natural).max(0)/2,crate::computed_style::VerticalAlign::Bottom=>(height-natural).max(0),_=>0};
                 if dy>0 {for command in &mut ink {
                     let shift=|r:&mut crate::display_list::Rect|->Result<(),&'static str>{r.y=i32::try_from(i64::from(r.y)+dy).map_err(|_|"table-cell-vertical-overflow")?;Ok(())};
                     match command{Command::Fill{rect,..}|Command::PushClip(rect)=>shift(rect)?,Command::BgImage{area,..}=>shift(area)?,Command::GlyphRun{bounds,layout,..}=>{shift(bounds)?;shift(layout)?;},Command::PopClip=>{}}
@@ -740,6 +733,15 @@ impl<F: FontProvider> Painter<'_, F> {
                         self.tree.boxes[cell].source,
                     )?;
                     self.stats.fills += 1;
+                }
+                let cs=self.tree.boxes[cell].style;
+                if cs.decor.image!=0 {
+                    commands.push(Command::BgImage{
+                        area:crate::display_list::Rect{x:i32::try_from(cell_x).map_err(|_|"table-cell-position")?,y:i32::try_from(y).map_err(|_|"table-cell-position")?,width,height:u32::try_from(height).map_err(|_|"table-cell-height")?},
+                        spec:cs.decor.bg,
+                        source:crate::display_list::Source{node:self.tree.boxes[cell].source,action:None,text_range:None},
+                    });
+                    self.stats.approx("background-image-placed");
                 }
                 self.table_box_border(cell, cell_x, y, width, height, commands)?;
                 commands.extend(ink);

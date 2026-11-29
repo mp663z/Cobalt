@@ -1106,3 +1106,27 @@ fn block_border_box_edges_are_reserved_and_painted_once() {
         assert_eq!((glyph.x-background.x,glyph.y-background.y),(12,12));
     }
 }
+
+#[test]
+fn block_cell_alignment_moves_children_not_row_decoration() {
+    let render=|align:&str|{
+        let html=format!("<style>body{{margin:0}}td{{height:140px;width:120px;padding:4px;border:2px solid #456789;background:#123456;vertical-align:{align}}} .child{{margin:0;background:#abcdef}}</style><table><tr><td><div class=child>A</div><div>B</div></td></tr></table>");
+        let style=kobo_web_document::parse_basic_style_tree(html.as_bytes(),&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+        paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap()
+    };
+    let (top,ts,th)=render("top");
+    let glyphs=|cmd:&Vec<Command>|->Vec<i32>{cmd.iter().filter_map(|c|match c{Command::GlyphRun{layout,..}=>Some(layout.y),_=>None}).collect()};
+    let rects=|cmd:&Vec<Command>,rgb:Rgb|->Vec<kobo_web_document::display_list::Rect>{cmd.iter().filter_map(|c|match c{Command::Fill{rect,color,..} if *color==rgb=>Some(*rect),_=>None}).collect()};
+    assert_eq!(glyphs(&top).len(),2);
+    for (align,offset) in [("middle",50),("bottom",100)] {
+        let (commands,stats,height)=render(align);
+        assert!(stats.skips.is_empty(),"{:?}",stats.skips);
+        assert!(!stats.approximations.contains_key("table-cell-top-align"));
+        assert_eq!(height,th);
+        assert_eq!(stats.blocks_painted,ts.blocks_painted);
+        assert_eq!(rects(&commands,Rgb(0x12,0x34,0x56)),rects(&top,Rgb(0x12,0x34,0x56)));
+        assert_eq!(rects(&commands,Rgb(0x45,0x67,0x89)),rects(&top,Rgb(0x45,0x67,0x89)));
+        for (a,b) in glyphs(&commands).iter().zip(glyphs(&top)){assert_eq!(*a-b,offset);}
+        assert_eq!(rects(&commands,Rgb(0xab,0xcd,0xef))[0].y-rects(&top,Rgb(0xab,0xcd,0xef))[0].y,offset);
+    }
+}

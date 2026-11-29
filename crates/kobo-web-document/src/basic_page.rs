@@ -585,16 +585,17 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                     self.stats.approx(reason);
                     self.table_stack_depth += 1;
                     let height =
-                        self.layout_block_contents(index, content_x, top, width, list, abs_origin);
+                        self.layout_block_contents(index, content_x, top, width, list, abs_origin, false);
                     self.table_stack_depth -= 1;
                     height
                 }
             };
         }
         self.flex_stretch_bg = flex_stretch_bg;
-        self.layout_block_contents(index, content_x, top, width, list, abs_origin)
+        self.layout_block_contents(index, content_x, top, width, list, abs_origin, false)
     }
 
+    // content_only separates table-cell content from row-sized cell decoration.
     fn layout_block_contents(
         &mut self,
         index: usize,
@@ -603,6 +604,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         width: u32,
         list: &mut Vec<Command>,
         abs_origin: (i64, i64),
+        content_only: bool,
     ) -> i64 {
         let mut bg_insert_at = list.len();
         let entry_len = list.len();
@@ -1291,7 +1293,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         }
         // The painter receives a border-box width. Height declarations use
         // the authored sizing box, with folded padding+border edges once.
-        if let Length::Px(h) = style.height {
+        if let (false, Length::Px(h)) = (content_only, style.height) {
             let floor=if style.box_sizing==crate::computed_style::BoxSizing::BorderBox {
                 (i64::from(h)-pad_top-pad_bot).max(0)
             }else{i64::from(h)};
@@ -1313,7 +1315,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         // Background: padding box, inserted behind everything this subtree
         // emitted. The root's background is the canvas fill (already first).
         let mut bg_color_inserted = false;
-        if Some(index) != self.tree.roots.first().copied() {
+        if !content_only && Some(index) != self.tree.roots.first().copied() {
             if let Some(color) = style.used_background_color() {
                 let bw = i64::from(width);
                 // align-items:stretch already grew this item's content
@@ -1388,7 +1390,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         // inside that reserved edge instead of expanding geometry a second time.
         {
             let used = style.decor.used_border();
-            if used.iter().any(|w| *w > 0) {
+            if !content_only && used.iter().any(|w| *w > 0) {
                 let pb_w = i64::from(width);
                 let pb_h = pad_top + content_height + pad_bot;
                 let (bt, br, bb, bl) = (used[0], used[1], used[2], used[3]);
@@ -1462,7 +1464,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                 self.stats.skip("positioned-offscreen");
             }
         }
-        self.stats.blocks_painted += 1;
+        if !content_only { self.stats.blocks_painted += 1; }
         if out_of_flow {
             return 0;
         }
