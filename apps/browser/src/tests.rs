@@ -3324,3 +3324,16 @@ fn download_transient_retry_keeps_acknowledged_offset_and_is_bounded(){
  for _ in 0..2{let commands=r.task_outcome(task,TaskOutcome::Failed(TaskError::Unreachable));let sleep=commands.iter().find_map(|c|match c{kobo_sdk::Command::Spawn{task:id,work:Task::Sleep{..}}=>Some(*id),_=>None}).expect("retry delay");let commands=r.task_outcome(sleep,TaskOutcome::Completed(vec![]));task=fetches(&commands)[0].0;assert_eq!(r.app().downloads.transfer.as_ref().unwrap().done,0);}
  let commands=r.task_outcome(task,TaskOutcome::Failed(TaskError::TimedOut));store.pump(&mut r,commands);assert!(matches!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::Failed(_)));
 }
+
+#[test]
+fn form_editor_discloses_original_page_previews_at_all_text_sizes() {
+    let mut r=form_runner(TextScale::Default);
+    r.action(action_id("page-view"));r.action(action_id("forms"));r.action(action_id("form-0"));
+    for scale in TextScale::STEPS {
+        let metrics=DisplayMetrics{text_scale:scale,..kobo_ui::CLARA_BW_METRICS};
+        let screen=r.app().screen(&metrics).build();
+        assert!(kobo_web_layout::fits(&screen,&metrics),"{scale:?}");
+        let debug=format!("{screen:?}");
+        assert!(debug.contains("Current values here. Page view keeps original previews."));
+    }
+}

@@ -1937,7 +1937,7 @@ impl Browser {
                 builder.popover("browser-more", |menu| {
                     menu.rows([
                         ("navigate", "Navigate", "Links, forms, sections and page modes", Glyph::Note),
-                        ("forms", "Forms", "Edit controls; page shows previews", Glyph::Terminal),
+                        ("forms", "Forms", "Current values; page previews original", Glyph::Terminal),
                         ("edit-address", "Keyboard", "", Glyph::Keyboard),
                         ("go-home", "Go Home", "", Glyph::Home),
                         ("bookmarks", "Favourites", "", Glyph::Star),

@@ -1,0 +1,12 @@
+Kobo app simulator: http://127.0.0.1:33373
+shot /tmp/forms-journey-audit/browser-shots/authored.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/controls.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/keyboard.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/edited.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/choices.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/changed.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/returned.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/submitted.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/post-review.png (ideal color; panel appearance uncalibrated)
+shot /tmp/forms-journey-audit/browser-shots/post-cancelled.png (ideal color; panel appearance uncalibrated)
+drive: every step passed; screenshots in /tmp/forms-journey-audit/browser-shots

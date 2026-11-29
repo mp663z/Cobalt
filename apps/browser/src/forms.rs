@@ -107,6 +107,7 @@ fn screen(form: &Form, entries: &[usize], page: usize, of: usize, last: bool) ->
         .top_bar("Form")
         .top_bar_action("return", "Done")
         .secondary(format!("{} to {}", form.method_label(), form.action.host()))
+        .secondary("Current values here. Page view keeps original previews.")
         .page_turns("form-previous", "form-next")
         .page_position(
             u16::try_from(page + 1).unwrap_or(u16::MAX),
@@ -588,7 +589,7 @@ mod tests {
 fn index_rows(loaded:&Loaded,entries:&[usize],page:usize,of:usize)->ScreenBuilder{
     let all=forms(&loaded.document.blocks);
     ScreenBuilder::new("browser-forms").top_bar("Forms").top_bar_action("return","Done")
-        .secondary("Page view shows previews. Edit current values here.")
+        .secondary("Page view keeps original previews. Edit current values here.")
         .page_turns("forms-previous","forms-next").page_position((page+1).min(u16::MAX as usize) as u16,of.max(1).min(u16::MAX as usize) as u16)
         .rows(entries.iter().filter_map(|&i|{
             let form=all.get(i)?;
