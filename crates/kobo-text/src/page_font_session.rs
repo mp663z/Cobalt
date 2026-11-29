@@ -165,14 +165,20 @@ impl PageFontSession {
     /// Outline geometry uses the bounded lazy cache, not eager full-face generation.
     pub fn add_optional_fallback_file(&mut self, path: &std::path::Path) -> bool {
         use std::io::Read;
-        const LIMIT: u64 = 2 * 1024 * 1024;
-        if self.fallback.len() >= 16 { return false; }
         let Ok(file) = std::fs::File::open(path) else { return false; };
-        if file.metadata().map_or(true, |m| !m.is_file() || m.len() > LIMIT) { return false; }
+        if file.metadata().map_or(true, |m| !m.is_file() || m.len() > OPTIONAL_FONT_LIMIT) { return false; }
         let mut bytes = Vec::new();
-        if file.take(LIMIT + 1).read_to_end(&mut bytes).is_err() || bytes.len() as u64 > LIMIT {
+        if file.take(OPTIONAL_FONT_LIMIT + 1).read_to_end(&mut bytes).is_err() {
             return false;
         }
+        self.add_optional_fallback_bytes(bytes)
+    }
+
+    /// Same contract as the file form, for bytes the runtime handed over (a
+    /// chrooted application never holds a path). At most 2 MiB; malformed and
+    /// oversized input returns false and leaves the session unchanged.
+    pub fn add_optional_fallback_bytes(&mut self, bytes: Vec<u8>) -> bool {
+        if self.fallback.len() >= 16 || bytes.len() as u64 > OPTIONAL_FONT_LIMIT { return false; }
         let Ok(font) = Font::from_bytes_lazy(bytes.as_slice(), FontSettings::default()) else { return false; };
         self.fallback.push(font);
         self.fallback_bytes.push(bytes);
@@ -717,6 +723,9 @@ mod headphones_coverage_test {
     }
 }
 
+/// Largest optional face accepted, from a file or from bytes.
+pub const OPTIONAL_FONT_LIMIT: u64 = 2 * 1024 * 1024;
+
 #[cfg(test)]
 mod optional_file_test {
     use super::PageFontSession;
@@ -739,5 +748,17 @@ mod optional_file_test {
         assert!(session.has_glyph('🎧', false, false));
         assert!(!session.raster('🎧', 24, false, false).unwrap().missing);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn optional_bytes_obey_the_same_limits_as_files() {
+        let mut session = PageFontSession::from_bytes(crate::TEXT_FONT, crate::DISPLAY_FONT).unwrap();
+        assert!(!session.add_optional_fallback_bytes(Vec::new()));
+        assert!(!session.add_optional_fallback_bytes(b"not a font".to_vec()));
+        assert!(!session.add_optional_fallback_bytes(vec![0; super::OPTIONAL_FONT_LIMIT as usize + 1]));
+        assert!(session.raster('🎧', 24, false, false).unwrap().missing);
+        assert!(session.add_optional_fallback_bytes(include_bytes!("../fonts/CobaltHeadphones.ttf").to_vec()));
+        assert!(session.has_glyph('🎧', false, false));
+        assert!(session.has_glyph('A', false, false));
     }
 }
