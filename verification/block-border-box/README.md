@@ -22,3 +22,8 @@ are not qualified. Host PageMode pixels are the evidence, not physical device.
 
 Local opt-level=z ARM6120924B, +880 versus local61f8ca83 build6120044B.
 Not independent qualification. Global release profile unchanged.
+
+Follow-up: actual app live HN route succeeded with a90s diagnostic callback
+allowance. Inspected app-hn.png and app-hn-second.png: full browser chrome,
+visible arrows, readable story rows,1/4 then2/4 navigation. This resolves
+actual-app visual verification, not default callback latency or device speed.
