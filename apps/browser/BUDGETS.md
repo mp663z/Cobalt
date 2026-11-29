@@ -1881,3 +1881,28 @@ with only the headphones fallback, +2,848 bytes. With the qualification simple
 app baseline 1,270,604 bytes, hello + 5 MiB is 6,513,484 bytes, leaving 459,152.
 The separately loaded font is excluded from that binary figure and consumes
 storage and runtime memory when installed.
+
+
+Device provisioning caveat: the direct optional-font path above is verified
+only in the host simulator. Device apps run in a chroot without that host data
+path. Runtime-owned font provisioning is required before this optional-file
+feature works on the device. An inaccessible file safely leaves tofu; do not
+count the host render as device coverage. Browser downloads likewise must use
+the runtime shelf, not direct writes outside the app's sandbox.
+
+
+## Archive downloads and EPUB reader (2026-11-29)
+
+The reachable BookView integration raises the ordinary ARM release binary to
+6,716,420 bytes, 202,936 above the previously qualified 6,513,484-byte limit.
+An explicitly size-optimized build of the final wiring is 5,823,404 bytes:
+`CARGO_PROFILE_RELEASE_OPT_LEVEL=z cargo +1.85.1 build --locked --release --target armv7-unknown-linux-musleabihf -p kobo-browser`.
+The global release profile is unchanged. The z build is an alternative measurement,
+not a replacement default or a device-performance qualification.
+
+The browser reads an optional private shelf blob `cjk.ttf` in 256 KiB chunks,
+refuses it above 2 MiB, validates the font and installs its bytes for future Page
+font sessions. Device provisioning: place the licensed font as
+`/mnt/onboard/.adds/cobalt/data/browser/cjk.ttf` only if that is the configured
+runtime browser shelf. The exact installation root must be checked on the target;
+the asset is not bundled and no device provisioning run has been performed.

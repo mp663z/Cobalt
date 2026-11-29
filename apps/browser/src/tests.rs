@@ -884,6 +884,8 @@ impl Store {
                 StoreResult::Forgotten { key }
             }
             R::List => StoreResult::Keys(self.keys.keys().cloned().collect()),
+            R::ShelfReserve { .. } if self.full => StoreResult::Denied(StoreError::NoRoom),
+            R::ShelfReserve {name,size} => StoreResult::ShelfReserved{name,size},
             R::ShelfWrite { .. } if self.full => StoreResult::Denied(StoreError::NoRoom),
             R::ShelfWrite {
                 name,
@@ -920,7 +922,6 @@ impl Store {
                 self.shelf.remove(&name);
                 StoreResult::ShelfRemoved { name }
             }
-            R::ShelfReserve { name, size } => StoreResult::ShelfReserved { name, size },
             R::ShelfList => StoreResult::Shelf(
                 self.shelf
                     .iter()
@@ -3241,4 +3242,56 @@ fn navigate_grid_has_all_destinations_with_installed_fonts(){
             use std::io::Write;let mut f=std::fs::File::create(format!("/tmp/nav-grid-{scale:?}.ppm")).unwrap();write!(f,"P6\n{} {}\n255\n",m.width,m.height).unwrap();for i in 0..surface.pixels.len(){f.write_all(&surface.rgb_at(i).unwrap()).unwrap();}
         }
     }
+}
+
+#[test]
+fn download_stream_saves_before_explicit_open_and_preserves_the_page(){
+ let mut store=Store::default();let mut r=runner_with(&mut store);let before=title(&r);
+ r.app_mut().downloads.offer(Url::parse("https://example.org/book.txt").unwrap());
+ let commands=r.action(action_id("download-start"));let commands=store.pump(&mut r,commands);
+ let task=fetches(&commands)[0].0;
+ assert_eq!(r.app().downloads.transfer.as_ref().unwrap().done,0);
+ let commands=r.task_outcome(task,TaskOutcome::Completed(b"An ordinary book. The downloaded words are readable.".to_vec()));
+ assert_eq!(r.app().downloads.transfer.as_ref().unwrap().done,0);
+ store.pump(&mut r,commands);
+ assert_eq!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::Complete);
+ assert!(!r.app().downloads.book.is_open());assert_eq!(title(&r),before);
+ let commands=r.action(action_id("download-open"));store.pump(&mut r,commands);
+ assert!(r.app().downloads.book.is_open());
+ r.action(ActionId::BACK);assert!(!r.app().downloads.book.is_open());
+ r.action(action_id("download-done"));assert!(!r.app().downloads.visible);assert_eq!(title(&r),before);
+}
+#[test]
+fn download_storage_refusal_never_fetches(){
+ let mut store=Store::default();let mut r=runner_with(&mut store);store.full=true;
+ r.app_mut().downloads.offer(Url::parse("https://example.org/book.epub").unwrap());
+ let commands=r.action(action_id("download-start"));let commands=store.pump(&mut r,commands);
+ assert!(fetches(&commands).is_empty());assert!(matches!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::Failed(_)));
+}
+#[test]
+fn cancelling_download_waits_for_remove_and_ignores_late_data(){
+ let mut store=Store::default();let mut r=runner_with(&mut store);
+ r.app_mut().downloads.offer(Url::parse("https://example.org/book.epub").unwrap());
+ let commands=r.action(action_id("download-start"));let commands=store.pump(&mut r,commands);let task=fetches(&commands)[0].0;
+ let key=r.app().downloads.transfer.as_ref().unwrap().key.clone();
+ let commands=r.action(action_id("download-cancel"));assert_eq!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::Removing);
+ store.pump(&mut r,commands);assert_eq!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::Cancelled);
+ let commands=r.task_outcome(task,TaskOutcome::Completed(b"late".to_vec()));assert!(!commands.iter().any(|c|matches!(c,kobo_sdk::Command::Store(kobo_sdk::StoreRequest::ShelfWrite{..}))));assert!(!store.shelf.contains_key(&key));
+}
+#[test]
+fn downloaded_bad_epub_remains_saved_after_open_refusal(){
+ let mut store=Store::default();let mut r=runner_with(&mut store);
+ r.app_mut().downloads.offer(Url::parse("https://example.org/book.epub").unwrap());
+ let commands=r.action(action_id("download-start"));let commands=store.pump(&mut r,commands);let task=fetches(&commands)[0].0;
+ let commands=r.task_outcome(task,TaskOutcome::Completed(b"PK broken container".to_vec()));store.pump(&mut r,commands);
+ let key=r.app().downloads.transfer.as_ref().unwrap().key.clone();let commands=r.action(action_id("download-open"));store.pump(&mut r,commands);
+ assert!(!r.app().downloads.book.is_open());assert!(matches!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::OpenFailed(_)));assert!(store.shelf.contains_key(&key));
+}
+#[test]
+fn archive_navigation_fetches_official_api_and_keeps_original_address(){
+ let mut r=runner(TextScale::Default);r.app_mut().retry=Some(Url::parse("https://archive.org/details/book").unwrap());
+ let commands=r.action(action_id("retry"));assert!(fetches(&commands).iter().any(|(_,u,_)|u=="https://archive.org/metadata/book"));
+ r.task_outcome(pending_task(&r),TaskOutcome::Completed(br#"{"metadata":{"title":"A book"},"files":[{"name":"book.epub","size":"100"}]}"#.to_vec()));
+ assert_eq!(r.app().loaded.as_ref().unwrap().url.to_string(),"https://archive.org/details/book");assert!(r.app().loaded.as_ref().unwrap().document.links.iter().any(|l|l.text.contains("Download EPUB")));
+ r.action(link_to(&r,"Download EPUB"));assert!(r.app().downloads.visible);assert_eq!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::Confirm);assert!(r.app().pending.is_none());
 }

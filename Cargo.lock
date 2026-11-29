@@ -902,10 +902,13 @@ dependencies = [
 name = "kobo-browser"
 version = "0.1.0"
 dependencies = [
+ "kobo-bookview",
  "kobo-browser-core",
  "kobo-image",
+ "kobo-json",
  "kobo-net",
  "kobo-profile",
+ "kobo-read",
  "kobo-sdk",
  "kobo-text",
  "kobo-ui",

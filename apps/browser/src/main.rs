@@ -31,6 +31,8 @@ mod browser_chrome;
 mod bundled_pair_adapter;
 mod css_stage;
 mod forms;
+mod downloads;
+mod archive;
 mod native_font_adapter;
 mod page_mode;
 #[allow(dead_code)] // Page view compiles ahead of the view switch that installs it.
@@ -143,6 +145,8 @@ struct Pending {
 
 struct Browser {
     history: History,
+    downloads:downloads::Downloads,
+    optional_font:Option<kobo_sdk::ShelfDownload>,
     library: Library,
     library_loaded: bool,
     browser_menu: bool,
@@ -203,6 +207,8 @@ impl Default for Browser {
     fn default() -> Self {
         Self {
             history: History::new(),
+            downloads:Default::default(),
+            optional_font:None,
             library: Library::default(),
             library_loaded: false,
             browser_menu: false,
@@ -261,6 +267,7 @@ impl Browser {
     }
 
     fn open(&mut self, context: &mut Context, url: &Url) {
+        if url.path().split(['?','#']).next().is_some_and(|p|p.to_ascii_lowercase().ends_with(".epub")) {self.downloads.offer(url.clone());self.show(context);return;}
         self.zoom_panel=false;
         self.browser_menu=false;
         if self.pending.is_some()||self.reading.is_some(){self.stop(context);}
@@ -342,7 +349,7 @@ impl Browser {
         self.image_owner=None;
         self.sheet_owner=None;
         let task = context.spawn(Task::Fetch {
-            url: url.without_fragment().to_string(),
+            url: archive::Page::for_url(url).map_or_else(||url.without_fragment().to_string(),|page|page.endpoint()),
             offset: 0,
             max_bytes: fetch::MAX_PAGE_BYTES,
             credential: None,
@@ -394,6 +401,8 @@ impl Browser {
     }
 
     fn arrived(&mut self, context: &mut Context, pending: &Pending, body: &[u8]) {
+        let adapted = archive::Page::for_url(&pending.url).and_then(|page|page.render(body));
+        let body = adapted.as_deref().unwrap_or(body);
         if self.display(
             context,
             pending.url.clone(),
@@ -1366,6 +1375,7 @@ impl Browser {
     }
 
     fn show(&self, context: &mut Context) {
+        if let Some(screen)=self.downloads.screen(){context.set_screen(screen);return;}
         if matches!(self.view, View::Page) {
             if let Some(loaded) = &self.loaded {
                 if let Some(painted) = &loaded.painted {
@@ -1740,7 +1750,7 @@ impl Browser {
                 else if self.loaded.as_ref().is_some_and(|l|l.paint_refused){"Reader kept: page paint was incomplete."}
                 else{"Choose a page mode or jump within this page."})
             .grid(2,false,[("page-view","Page view"),("native-reader","Reader"),("forms","Forms"),("sections","Sections"),("links","Links"),
-                ("mark",if marked{"Unbookmark"}else{"Bookmark"}),("bookmarks","Bookmarks"),("recent","History")])
+                ("mark",if marked{"Unbookmark"}else{"Bookmark"}),("bookmarks","Bookmarks"),("recent","History"),("downloads","Downloads")])
     }
 
     fn handle_form_return(&mut self, context: &mut Context, action: ActionId) -> bool {
@@ -1866,7 +1876,7 @@ impl Browser {
             ])
             .fill()
             .divider()
-            .rows([("samples", "Sample pages", "Explore offline", Glyph::Note)]),
+            .rows([("samples", "Sample pages", "Explore offline", Glyph::Note)]).button("downloads","Downloads"),
             100,
             false,
         )
@@ -2047,7 +2057,7 @@ impl Browser {
                     .text(format!(
                         "This address leads to {what}. Browse shows web pages and plain text."
                     ))
-                    .secondary(url.to_string());
+                    .secondary(url.to_string()).button("download-file","Download file");
                 if loaded.is_some() {
                     builder.button("return", "Back to the page")
                 } else {
@@ -2149,10 +2159,14 @@ impl KoboApp for Browser {
         context.store().load("browser-home");
         context.device().read_identity();
         self.view = View::Start;
+        let mut font=kobo_sdk::ShelfDownload::new("cjk.ttf").at_most(2*1024*1024);font.start(context);self.optional_font=Some(font);
         self.show(context);
     }
 
     fn on_action(&mut self, context: &mut Context, action: ActionId) {
+        if action==action_id("downloads"){self.downloads.list(context);self.show(context);return;}
+        if self.downloads.action(context,action){self.show(context);return;}
+        if action==action_id("download-file") {if let View::Unsupported(url,_) = &self.view{self.downloads.offer(url.clone());self.show(context);}return;}
         self.validate_css(context);
         self.refresh_painted_sheets(context);
         // The shell offers its reserved Back only on screens that declare an
@@ -2333,6 +2347,7 @@ impl KoboApp for Browser {
     }
 
     fn on_task(&mut self, context: &mut Context, task: TaskId, outcome: TaskOutcome) {
+        if self.downloads.task(context,task,&outcome){self.show(context);return;}
         self.validate_css(context);
         self.refresh_painted_sheets(context);
         self.sheets.pump(context);
@@ -2441,11 +2456,19 @@ impl KoboApp for Browser {
     }
 
     fn on_shelf(&mut self, context: &mut Context, name: &str, result: StoreResult) {
+        if name=="cjk.ttf" {if let Some(font)=&mut self.optional_font{match font.advance(context,&result){
+            kobo_sdk::ShelfProgress::Done=>{let bytes=self.optional_font.take().unwrap().take();page_view::install_optional_font(bytes);},
+            kobo_sdk::ShelfProgress::Failed(_)=>self.optional_font=None,
+            _=>{}
+        }}return;}
+        if self.downloads.shelf(context,name,&result){self.show(context);return;}
         self.stored(context, Some(name), &result);
     }
 
     fn on_store(&mut self, context: &mut Context, result: StoreResult) {
+        self.downloads.hear_list(&result);
         self.stored(context, None, &result);
+        if self.downloads.visible{self.show(context);}
     }
 
     fn on_background(&mut self, _context: &mut Context) {
@@ -2465,6 +2488,7 @@ impl KoboApp for Browser {
     }
 
     fn on_page_turn(&mut self, context: &mut Context, forward: bool) {
+        if self.downloads.visible {self.on_action(context,action_id(if forward {kobo_read::action::FORWARD}else{kobo_read::action::BACK}));return;}
         self.validate_css(context);
         self.refresh_painted_sheets(context);
         if self.address.is_open() || self.form_entry.is_open() || self.zoom_panel || self.browser_menu {

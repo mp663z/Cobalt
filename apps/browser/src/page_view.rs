@@ -49,6 +49,12 @@ pub(crate) struct PageFontAdapter {
     session: std::rc::Rc<PageFontSession>,
 }
 
+thread_local! { static OPTIONAL_FONT:std::cell::RefCell<Option<Vec<u8>>>=const {std::cell::RefCell::new(None)}; }
+pub(crate) fn install_optional_font(bytes:Vec<u8>)->bool {
+ let Some(mut test)=PageFontSession::bundled().ok() else{return false;};
+ if !test.add_optional_fallback_bytes(bytes.clone()){return false;}
+ OPTIONAL_FONT.with(|slot|*slot.borrow_mut()=Some(bytes));true
+}
 impl PageFontAdapter {
     /// The bundled licensed faces (Atkinson regular and bold). Complex
     /// scripts need a fallback face added on the session first.
@@ -58,7 +64,7 @@ impl PageFontAdapter {
             || std::path::PathBuf::from("/mnt/onboard/.adds/cobalt/data/browser/cjk.ttf"),
             std::path::PathBuf::from,
         );
-        session.add_optional_fallback_file(&path);
+        if let Some(bytes)=OPTIONAL_FONT.with(|slot|slot.borrow().clone()){session.add_optional_fallback_bytes(bytes);}else{session.add_optional_fallback_file(&path);}
         Some(Self { session: std::rc::Rc::new(session) })
     }
 

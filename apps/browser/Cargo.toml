@@ -7,7 +7,10 @@ license.workspace = true
 publish = false
 
 [dependencies]
+kobo-bookview = { path = "../../crates/kobo-bookview" }
+kobo-read = { path = "../../crates/kobo-read" }
 kobo-browser-core = { path = "../../crates/kobo-browser" }
+kobo-json = { path = "../../crates/kobo-json" }
 kobo-image = { path = "../../crates/kobo-image" }
 kobo-sdk = { path = "../../crates/kobo-sdk" }
 kobo-text = { path = "../../crates/kobo-text", features = ["native-font-session"] }
