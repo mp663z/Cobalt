@@ -31,3 +31,12 @@ is read in chunks; inspected Japanese/Chinese glyphs, Latin and headphones rende
 Evidence optional-cjk.png/json and cjk-shelf-result.json. The reproduction script
 uses the separately distributed optional font under /tmp/font-budget, not an
 embedded font. Device provisioning/execution remains unverified.
+
+The real 30,238,894-byte Archive EPUB also passes download/save/explicit-open via
+a local ranged TLS fixture serving unchanged bytes. Source:
+https://archive.org/download/prideprejudice00aust/prideprejudice00aust.epub
+SHA256 dbf650c604d736712bb192fb04d9812d09f86e9cc559507bdfc5383dbc34bdd4.
+Inspected saved-large/reader-large pixels show all bytes saved and readable
+Archive prose, 655 pages. This qualifies size, parsing and handoff, not the live
+Archive ranged transport or device performance. The fixture script requires
+/tmp/archive-large.epub fetched from that URL.
