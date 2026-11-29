@@ -34,8 +34,8 @@ impl<F: FontProvider> Painter<'_, F> {
         true
     }
 
-    /// Capture a first line only through ordinary static block flow. Nested
-    /// tables/flex/replaced/positioned subtrees need their own baseline rules.
+    /// Capture a first line through ordinary static flow and nested tables.
+    /// Flex/replaced/positioned subtrees still need their own baseline rules.
     fn cell_baseline_stack_admitted(&self, cell:usize)->bool {
         let mut stack=self.tree.boxes[cell].children.clone();
         let mut visits=0;
@@ -43,6 +43,7 @@ impl<F: FontProvider> Painter<'_, F> {
             visits+=1;
             if visits>4096{return false;}
             let node=&self.tree.boxes[index];
+            if node.kind==BoxKind::Table {continue;}
             if !matches!(node.kind,BoxKind::Block|BoxKind::AnonymousBlock|BoxKind::Inline|BoxKind::Text)
                 || node.style.positioned.position!=crate::computed_style::Position::Static
                 || node.style.positioned.float!=crate::computed_style::Float::None
@@ -212,6 +213,7 @@ impl<F: FontProvider> Painter<'_, F> {
             return Err("table-measure-nesting");
         }
         let before = self.stats.clone();
+        let baseline_capture=self.cell_baseline_capture.take();
         let visits = self.visits;
         self.table_measure_depth += 1;
         let mut widths = [0_u32; 2];
@@ -228,6 +230,7 @@ impl<F: FontProvider> Painter<'_, F> {
         }
         self.table_measure_depth -= 1;
         self.stats = before;
+        self.cell_baseline_capture=baseline_capture;
         self.visits = visits;
         outcome?;
         Ok((widths[0], widths[1].max(widths[0])))
@@ -380,7 +383,7 @@ impl<F: FontProvider> Painter<'_, F> {
         available: u32,
         commands: &mut Vec<Command>,
         _origin: (i64, i64),
-    ) -> Result<i64, &'static str> {
+    ) -> Result<(i64,Option<i64>), &'static str> {
         let style = self.tree.boxes[table].style;
         if style.direction != Direction::Ltr
             || style.positioned.position != Position::Static
@@ -484,7 +487,7 @@ impl<F: FontProvider> Painter<'_, F> {
                 return Err("table-caption-without-grid");
             }
             self.table_outer_width = 0;
-            return Ok(0);
+            return Ok((0,None));
         };
         for row in &grid {
             let mut column = 0;
@@ -636,6 +639,7 @@ impl<F: FontProvider> Painter<'_, F> {
         let entry = commands.len();
         let mut y = top + i64::from(style.padding_top) + 2;
         let mut group_extents: Vec<(usize, i64, i64)> = Vec::new();
+        let mut first_row_baseline=None;
         let mut alignment_fallback=false;
         for (row_number, row) in grid.iter().enumerate() {
             let row_entry = commands.len();
@@ -689,7 +693,7 @@ impl<F: FontProvider> Painter<'_, F> {
                     let height =
                         self.layout_block_contents(cell, cell_x, y, width, &mut ink, _origin, true);
                     self.table_stack_depth -= 1;
-                    baseline=self.cell_baseline_capture.take().flatten().map(|value|value-y);
+                    baseline=self.cell_baseline_capture.take().flatten().filter(|value|*value!=i64::MIN).map(|value|value-y);
                     self.cell_baseline_capture=outer_capture;
                     height - i64::from(cs.padding_top) - i64::from(cs.padding_bottom)
                 } else if children.is_empty() {
@@ -750,6 +754,10 @@ impl<F: FontProvider> Painter<'_, F> {
                 let align=self.tree.boxes[*cell].style.vertical_align;
                 align==crate::computed_style::VerticalAlign::Baseline && baseline.is_none()
             }) {alignment_fallback=true;}
+            if row_number==0 && !painted_cells.iter().any(|(cell,_,_,_,_,_,baseline)|
+                self.tree.boxes[*cell].style.vertical_align==crate::computed_style::VerticalAlign::Baseline && baseline.is_none()) {
+                first_row_baseline=row_baseline.map(|b|y+b);
+            }
             for (cell, cell_x, width, mut ink, _block_cell,natural,baseline) in painted_cells {
                 let align=self.tree.boxes[cell].style.vertical_align;
                 let dy=match align{crate::computed_style::VerticalAlign::Middle=>(height-natural).max(0)/2,crate::computed_style::VerticalAlign::Bottom=>(height-natural).max(0),crate::computed_style::VerticalAlign::Baseline=>row_baseline.zip(baseline).map_or(0,|(target,b)|(target-b).max(0)),_=>0};
@@ -854,7 +862,7 @@ impl<F: FontProvider> Painter<'_, F> {
         self.table_box_border(table, x, top, outer_width, y - top, commands)?;
         self.stats.blocks_painted += 1;
         self.table_outer_width = outer_width;
-        Ok(y - top + caption_height)
+        Ok((y - top + caption_height,first_row_baseline))
     }
 
     #[allow(clippy::too_many_arguments)]

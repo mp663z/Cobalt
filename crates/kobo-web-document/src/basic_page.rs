@@ -593,9 +593,20 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         if node_kind == BoxKind::Table {
             let entry = list.len();
             let before = self.stats.clone();
-            return match self.layout_table(index, content_x, top, width, list, abs_origin) {
-                Ok(height) => height,
+            let capture=self.cell_baseline_capture.take();
+            let outcome=self.layout_table(index, content_x, top, width, list, abs_origin);
+            self.cell_baseline_capture=capture;
+            return match outcome {
+                Ok((height,baseline)) => {
+                    if let Some(capture)=&mut self.cell_baseline_capture {
+                        if capture.is_none(){*capture=Some(baseline.unwrap_or(i64::MIN));}
+                    }
+                    height
+                },
                 Err(reason) => {
+                    if let Some(capture)=&mut self.cell_baseline_capture {
+                        if capture.is_none(){*capture=Some(i64::MIN);}
+                    }
                     list.truncate(entry);
                     self.stats = before;
                     self.stats.approx("table-stacked-fallback");
