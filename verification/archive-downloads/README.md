@@ -40,3 +40,10 @@ Inspected saved-large/reader-large pixels show all bytes saved and readable
 Archive prose, 655 pages. This qualifies size, parsing and handoff, not the live
 Archive ranged transport or device performance. The fixture script requires
 /tmp/archive-large.epub fetched from that URL.
+
+Download-list follow-up: two rows per screen to fit every text size, labels bounded
+to 30 characters with the full filename on selection. A selected local file does
+not show the internal placeholder URL. Actual app list/select/reopen/return and
+start/cancel route passes; inspected list, selected-file and cancelled pixels.
+Cleanup confirmation appears after ShelfRemoved, not merely on tapping cancel.
+Added all-text-size list-fit regression test, now 307 passing browser tests total.

@@ -6,6 +6,7 @@ static SERIAL: AtomicU64 = AtomicU64::new(0);
 
 pub const MAX_BYTES: usize = 32 * 1024 * 1024;
 pub const CHUNK: usize = 256 * 1024;
+const LIST_ROWS: usize = 2;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Phase {
@@ -50,7 +51,7 @@ fn filename_seed(url: &Url, salt: u64) -> String {
                 '_'
             }
         })
-        .take(64)
+        .take(1024)
         .collect();
     while stem.starts_with('.') {
         stem.remove(0);
@@ -143,8 +144,10 @@ impl Transfer {
         let mut s = ScreenBuilder::new("browser-download")
             .top_bar("Download")
             .owns_back(true)
-            .secondary(self.url.to_string())
             .text(&self.key);
+        if self.url.host() != "downloads.invalid" {
+            s = s.secondary(self.url.to_string());
+        }
         match &self.phase {
             Phase::Confirm=>s=s.heading("Save this file?").text("Files are saved in the designated Cobalt Downloads directory. Nothing opens automatically.")
                 .secondary("Maximum 32 MiB. Only download files you trust.").button("download-start","Download").button("download-cancel","Cancel"),
@@ -190,6 +193,8 @@ mod tests {
         assert!(transfer().key.ends_with(".epub"));
         assert_ne!(transfer().key, transfer().key);
         assert!(transfer().key.len() <= 64);
+        let long = Url::parse(&format!("https://example.org/{}.epub", "a".repeat(100))).unwrap();
+        assert!(filename(&long).ends_with(".epub"));
     }
     #[test]
     fn chunk_acknowledgement_controls_progress_and_publication() {
@@ -334,7 +339,7 @@ impl Downloads {
                 self.list_page = self
                     .list_page
                     .saturating_add(1)
-                    .min(self.files.len().saturating_sub(1) / 5);
+                    .min(self.files.len().saturating_sub(1) / LIST_ROWS);
                 return true;
             }
             if a == action_id("download-list-prev") {
@@ -502,18 +507,22 @@ impl Downloads {
                 .files
                 .iter()
                 .enumerate()
-                .skip(self.list_page * 5)
-                .take(5)
+                .skip(self.list_page * LIST_ROWS)
+                .take(LIST_ROWS)
             {
                 s = s.button(
                     format!("download-file-{i}"),
-                    format!("{} ({} KiB)", name, size / 1024),
+                    format!(
+                        "{} ({} KiB)",
+                        name.chars().take(30).collect::<String>(),
+                        size / 1024
+                    ),
                 );
             }
             if self.list_page > 0 {
                 s = s.button("download-list-prev", "Previous");
             }
-            if (self.list_page + 1) * 5 < self.files.len() {
+            if (self.list_page + 1) * LIST_ROWS < self.files.len() {
                 s = s.button("download-list-next", "Next");
             }
             return Some(s.build());

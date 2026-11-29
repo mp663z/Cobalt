@@ -3295,3 +3295,11 @@ fn archive_navigation_fetches_official_api_and_keeps_original_address(){
  assert_eq!(r.app().loaded.as_ref().unwrap().url.to_string(),"https://archive.org/details/book");assert!(r.app().loaded.as_ref().unwrap().document.links.iter().any(|l|l.text.contains("Download EPUB")));
  r.action(link_to(&r,"Download EPUB"));assert!(r.app().downloads.visible);assert_eq!(r.app().downloads.transfer.as_ref().unwrap().phase,downloads::Phase::Confirm);assert!(r.app().pending.is_none());
 }
+
+#[test]
+fn download_list_fits_all_text_sizes_and_keeps_local_urls_private(){
+ let mut r=runner(TextScale::Default);r.app_mut().downloads.visible=true;r.app_mut().downloads.listing=true;
+ r.app_mut().downloads.files=(0..8).map(|i|(format!("download-a-very-long-name-of-the-book-{i:016x}.epub"),33554432)).collect();
+ for scale in TextScale::STEPS{let metrics=DisplayMetrics{text_scale:scale,..kobo_ui::CLARA_BW_METRICS};let screen=r.app().downloads.screen().unwrap();assert!(kobo_web_layout::fits(&screen,&metrics));}
+ r.action(action_id("download-file-0"));let debug=format!("{:?}",r.app().downloads.screen().unwrap());assert!(!debug.contains("downloads.invalid"));
+}
