@@ -11,3 +11,7 @@ Small choice, checkbox On, return to authored original paper/Large, reopen
 controls retaining current values, GET navigation, Back, POST local review
 and cancel. Inspected changed/returned/submitted/post-review/post-cancelled
 pixels. This does not make POST supported or prove hardware behavior.
+
+Full browser followup at84fb2b51:328tests319pass9ignored. Shared code unchanged
+since56208072, prior153shared1042pass15ignored and458unitpass3ignored remain.
+Local z ARM6125980B,+56vs56208072. Global profile unchanged.
