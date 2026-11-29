@@ -735,6 +735,12 @@ impl<F: FontProvider> Painter<'_, F> {
                 } else {
                     0
                 };
+                // CSS2.2 17.5.3: a cell without a line box/table row uses
+                // its bottom content edge. Only proven empty inline cells;
+                // unknown baseline-bearing structures keep their fallback.
+                if !block_cell && baseline.is_none() && children.is_empty() {
+                    baseline=Some(natural.max(declared).max(minimum)-i64::from(cs.padding_bottom));
+                }
                 height = height.max(natural.max(declared).max(minimum));
                 painted_cells.push((cell, cell_x, width, ink, block_cell,natural,baseline));
                 cell_x += i64::from(width) + 2;

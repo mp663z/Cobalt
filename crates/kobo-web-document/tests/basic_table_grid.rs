@@ -1070,7 +1070,7 @@ fn table_inline_cells_align_top_middle_bottom_inside_row_height() {
 
 #[test]
 fn baseline_table_cells_keep_honest_alignment_fallback() {
-    let html=br"<table><tr><td></td><td>C</td></tr></table>";
+    let html=br"<table><tr><td><div style='position:relative;padding:2px'>A</div></td><td>C</td></tr></table>";
     let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html);
     let style=kobo_web_document::parse_basic_style_tree(&bytes,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
     let (_,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
@@ -1180,8 +1180,19 @@ fn nested_table_exposes_its_first_row_baseline_not_measurement_or_second_row() {
 
 #[test]
 fn missing_nested_baseline_does_not_capture_a_later_sibling_line() {
-    let html=br"<table><tr><td><table><tr><td></td></tr></table><div>Later</div></td><td>B</td></tr></table>";
+    let html=br"<table><tr><td><table><tr><td><div style='position:relative;padding:2px'>A</div></td></tr></table><div>Later</div></td><td>B</td></tr></table>";
     let style=kobo_web_document::parse_basic_style_tree(html,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
     let (_,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
     assert!(stats.approximations.contains_key("table-cell-top-align"));
+}
+
+#[test]
+fn empty_cell_baseline_is_its_bottom_content_edge() {
+    let html=br"<style>body{margin:0}td{vertical-align:baseline;padding:4px;background:#123456}.empty{height:40px}</style><table><tr><td class=empty></td><td>B</td></tr></table>";
+    let style=kobo_web_document::parse_basic_style_tree(html,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
+    let (commands,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
+    assert!(!stats.approximations.contains_key("table-cell-top-align"));
+    let ink=commands.iter().find_map(|c|match c{Command::GlyphRun{bounds,..}=>Some(bounds),_=>None}).unwrap();
+    let fill=commands.iter().find_map(|c|match c{Command::Fill{rect,color:Rgb(0x12,0x34,0x56),..}=>Some(rect),_=>None}).unwrap();
+    assert_eq!(ink.y+ink.height as i32,fill.y+44);
 }

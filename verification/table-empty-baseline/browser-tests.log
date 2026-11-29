@@ -1,0 +1,114 @@
+
+running 1 test
+test page_images::tests::background_data_uri_percent_and_base64_are_bounded ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test page_view::tests::authored_colour_survives_regular_bold_italic_code_links_and_backgrounds ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.24s
+
+
+running 1 test
+test page_view::tests::fetched_background_svg_and_alpha_png_use_paint_order_and_bounded_inventory ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.24s
+
+
+running 1 test
+test page_view::tests::mono_cache_reuses_one_immutable_pair_and_uncached_path_is_distinct ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.14s
+
+
+running 1 test
+test page_view::tests::native_table_links_survive_grid_and_spanning_fallback ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.25s
+
+
+running 1 test
+test page_view::tests::pagination_ignores_backgrounds_and_does_not_repeat_next_line ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.00s
+
+
+running 1 test
+test page_view::tests::proof_background_image_pixels ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.27s
+
+
+running 1 test
+test tests::a_long_page_shows_at_once_and_counts_its_pages_in_the_background ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 2.13s
+
+
+running 1 test
+test tests::leaving_a_long_page_stops_its_background_paging ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.52s
+
+
+running 1 test
+test tests::native_coloured_heading_quote_table_apply_inline_font_styles ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.99s
+
+
+running 1 test
+test tests::native_plain_heading_quote_table_preserve_semantic_style_without_rgb ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.36s
+
+
+running 1 test
+test tests::native_reader_retires_stored_scroll_offsets ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 2.34s
+
+
+running 1 test
+test tests::native_table_rgb_keeps_header_grid_links_and_form ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.40s
+
+
+running 1 test
+test tests::painted_form_list_is_bounded_and_returns_with_current_values ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.72s
+
+
+running 1 test
+test tests::painted_forms_offer_native_controls_without_discarding_authored_page ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 0.79s
+
+
+running 1 test
+test tests::painted_page_journey_keeps_native_reader_and_scoped_links ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 4.23s
+
+
+running 1 test
+test tests::painted_scroll_is_a_real_offset_clamped_to_content_and_keeps_links ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 3.92s
+
+
+running 1 test
+test tests::scroll_place_returns_on_back_and_only_visible_scrolled_links_open ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 6.17s
+
+
+running 1 test
+test tests::zoom_anchor_is_a_source_byte_not_a_reflowed_line_number ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 326 filtered out; finished in 11.74s
+
