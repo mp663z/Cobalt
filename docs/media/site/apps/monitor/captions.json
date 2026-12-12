@@ -1,0 +1,5 @@
+{
+  "cpu.png": "Processor use of every core, with the load averages and the time since the reader started",
+  "memory.png": "Memory in use and available, and the applications holding the most",
+  "sorted.png": "The process list sorted by pid, with the reader's own processes listed as System"
+}

@@ -63,6 +63,7 @@
         "deck",
         "frame",
         "homepanel",
+        "monitor",
         "morse",
         "paperterm",
         "syncthing",
@@ -675,6 +676,32 @@
       {
         "name": "magnet/no-magnet.png",
         "caption": "Waiting for a magnet",
+        "width": 1072,
+        "height": 1448
+      }
+    ],
+    "monitor": [
+      {
+        "name": "monitor.png",
+        "caption": "Monitor listing the running applications with their processor use and memory on a Kobo",
+        "width": 1072,
+        "height": 1448
+      },
+      {
+        "name": "monitor/cpu.png",
+        "caption": "Processor use of every core, with the load averages and the time since the reader started",
+        "width": 1072,
+        "height": 1448
+      },
+      {
+        "name": "monitor/memory.png",
+        "caption": "Memory in use and available, and the applications holding the most",
+        "width": 1072,
+        "height": 1448
+      },
+      {
+        "name": "monitor/sorted.png",
+        "caption": "The process list sorted by pid, with the reader's own processes listed as System",
         "width": 1072,
         "height": 1448
       }
