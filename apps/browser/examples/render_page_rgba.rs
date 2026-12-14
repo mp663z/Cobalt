@@ -133,7 +133,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         },
     );
     let tree = BoxTree::from_style(&styled);
-    let (commands, stats, height) = paint_basic_page(&tree, width, 4000, &Face(session))?;
+    let (commands, stats, height) = paint_basic_page(&tree, width, 20_000, &Face(session))?;
     // Only the top rows are compared (the header), and the display list charges a glyph budget for
     // every run on the page, which a full article exceeds. Draw commands entirely below the window
     // are dropped AFTER layout, so nothing about the layout changes; clips are kept.
@@ -156,7 +156,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     // Only the top rows are compared (the header), and rasterising the whole page charges a glyph
     // budget for every run in it, so the buffer is the comparison window, not the page height.
-    let height = u32::try_from(height.clamp(1, 4000))?;
+    let height = u32::try_from(height.clamp(1, 20_000))?;
     let rgba = list
         .rasterize(width, rows.min(height), Rgb(255, 255, 255))
         .map_err(|e| format!("{e:?}"))?;

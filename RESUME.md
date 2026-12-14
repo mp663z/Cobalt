@@ -86,7 +86,15 @@ The example prints the render size, the status and the approximation list on std
 linked sheet at the real width and hand the folded SHEET to the parser - note that
 `prefilter_linked_sheet_for_basic` returns the sheet, not the page).
 
-**NOT YET COMPARABLE to the earlier numbers.** Measured 2026-12-14 22:45: pdiff over the top 80 rows
+**Reconciled 2026-12-15 00:57**: the old number was a 120-row comparison, not 80 - at 120 rows this
+harness excludes exactly 9,940 placeholder pixels, the same figure the old run reported, so the mask
+and the page state match. At 120 rows today: mean_abs_diff 8.14 with the scrollbar columns,
+fraction_over_32 0.052. The old baseline was 5.65. So the picture moved by about +2.5 mean levels
+during today's suite work. Most likely cause to test first: the inline-flex shrink-to-fit clamp, which
+changes layout for any inline-level flex container in the header. Bisect by disabling the clamp and
+re-measuring before changing anything else. (`blocks_painted` 250 here against 1,251 in the old run is
+a different counter, not a different pipeline - the placeholder figure is the one that proves it.)
+**Earlier note, superseded:** Measured 2026-12-14 22:45: pdiff over the top 80 rows
 gives mean_abs_diff 10.11 with the scrollbar columns and 10.44 without, fraction_over_32 0.063/0.066,
 excluded_placeholder 7100, excluded_scrollbar 1200. The old measurement was 5.65/5.11 with 9,940
 placeholders. But `blocks_painted` here is 224-263 across the three modes against 1,251 in the old run,
