@@ -86,14 +86,18 @@ The example prints the render size, the status and the approximation list on std
 linked sheet at the real width and hand the folded SHEET to the parser - note that
 `prefilter_linked_sheet_for_basic` returns the sheet, not the page).
 
-**Reconciled 2026-12-15 00:57**: the old number was a 120-row comparison, not 80 - at 120 rows this
-harness excludes exactly 9,940 placeholder pixels, the same figure the old run reported, so the mask
-and the page state match. At 120 rows today: mean_abs_diff 8.14 with the scrollbar columns,
-fraction_over_32 0.052. The old baseline was 5.65. So the picture moved by about +2.5 mean levels
-during today's suite work. Most likely cause to test first: the inline-flex shrink-to-fit clamp, which
-changes layout for any inline-level flex container in the header. Bisect by disabling the clamp and
-re-measuring before changing anything else. (`blocks_painted` 250 here against 1,251 in the old run is
-a different counter, not a different pipeline - the placeholder figure is the one that proves it.)
+**Baseline withdrawn as a comparison (2026-12-15 02:57).** I claimed last window that the picture had
+got ~2.5 mean levels worse (5.65 -> 8.14). That claim does not hold and is withdrawn: the saved old
+crops prove the two measurements are not of the same images on either side. Old Chrome crop vs today's
+Chrome capture: mean 15.9 with 10% of pixels over 32. Old ours (the 2x half of
+/downloads/header-compare-final.png, downscaled) vs today's ours: mean 20.4 with 23% over 32. When the
+reference image itself differs by 15.9, a 2.5-point difference between two pdiff runs measures the
+capture, not the page.
+Bisect that did hold: disabling the inline-flex clamp changes the 120-row diff from 8.14 to 8.01 (26
+fewer placeholder pixels), so the clamp is NOT a significant cause either way.
+What stands: today's tree, today's harness, pinned page at 489, top 120 rows = mean_abs_diff 8.14,
+fraction_over_32 0.052, excluded_placeholder 9,940, excluded_scrollbar 1,800. That is the baseline
+going forward; the 5.65 is retired.
 **Earlier note, superseded:** Measured 2026-12-14 22:45: pdiff over the top 80 rows
 gives mean_abs_diff 10.11 with the scrollbar columns and 10.44 without, fraction_over_32 0.063/0.066,
 excluded_placeholder 7100, excluded_scrollbar 1200. The old measurement was 5.65/5.11 with 9,940

@@ -35,7 +35,10 @@ const port = 9333;
 
 const chrome = spawn(
   process.env.CHROME || '/usr/bin/google-chrome',
-  ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars',
+  // A scrollbar takes 15px of the layout width, so the device comparison (which lays out at the full
+  // width and masks the scrollbar columns) needs Chrome to HAVE one: pass --scrollbars. Without the
+  // flag the capture hides it and the two layouts differ by the scrollbar width.
+  ['--headless=new', '--no-sandbox', '--disable-gpu', ...(argv.includes('--scrollbars') ? [] : ['--hide-scrollbars']),
     `--remote-debugging-port=${port}`, `--window-size=${width},900`, 'about:blank'],
   { stdio: ['ignore', 'ignore', 'pipe'] },
 );
