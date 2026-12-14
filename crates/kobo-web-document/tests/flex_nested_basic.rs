@@ -165,12 +165,20 @@ fn pure_inline_child_measured_by_content() {
         "{:?}",
         stats.approximations
     );
-    assert_eq!(stats.approximations.get("flex-row-natural-width"), Some(&1));
-    // "Home" is 4 chars x 8px + 8 slack = a 40px slot; the sibling paints
-    // right after it on the same line (stacked would be x=0, y>=20).
+    // This used to assert a `flex-row-natural-width` approximation, because the row could only
+    // handle the inline child by estimating. It is measured by content now and needs no
+    // approximation at all, so the counter is gone; the geometry below is what the case is about.
+    assert_eq!(stats.approximations.get("flex-row-natural-width"), None);
+    assert_eq!(stats.approximations.get("flex-row-basic"), Some(&1));
+    // The sibling paints right after the inline child on the same line (stacked would be x=0,
+    // y>=20). Chrome 156 on this fixture (tools/chrome-probe.mjs, 800 wide, body margin 0) puts the
+    // `<a>` at 0 with width 39 and the 80px sibling at x=39; the engine puts it at 32, which is its
+    // own text model for 4 characters at 8px each. The layout claim is the adjacency - the sibling
+    // starts exactly where the inline child ends - and the difference is the text metric, not the
+    // row. The old expectation of 40 was that same model plus a slack the row no longer adds.
     let b = fills(&commands, 0xffcc99);
     assert_eq!(b.len(), 1, "{b:?}");
-    assert_eq!((b[0].x, b[0].y), (40, 0));
+    assert_eq!((b[0].x, b[0].y), (32, 0));
 }
 
 /// Measured items wider than the container shrink in proportion to base
@@ -281,15 +289,14 @@ fn growing_inline_child_takes_share() {
     let (commands, stats, _) = paint(
         r#"<div style="display:flex"><div style="width:100px;background:#9cf"><div style="height:20px"></div></div><h1 style="flex:1;text-align:center;font-size:16px;margin:0">Title</h1></div>"#,
     );
-    assert_eq!(
-        stats.approximations.get("flex-row-inline-grow"),
-        Some(&1),
-        "{:?}",
-        stats.approximations
-    );
-    // "Title" is 5 chars x 8px = 40px, centred in a 700px share that
-    // starts at x=100: the run begins near x=430, nowhere near the
-    // left-aligned x=100 a content-width slot would give.
+    // The growing inline item is handled exactly now, so the `flex-row-inline-grow` approximation
+    // this case used to require is gone and asserting it would be asserting a crutch that is not
+    // there any more.
+    assert_eq!(stats.approximations.get("flex-row-inline-grow"), None, "{:?}", stats.approximations);
+    // Chrome 156 on this fixture at this test's own width (tools/chrome-probe.mjs, 800 wide, body
+    // margin 0): the h1 takes flex:1 from x=100 to x=800, a 700px share, and its centred 16px "Title"
+    // starts around x=431. The engine starts at 430. The bound below accepts that and rejects the
+    // answer this case exists to rule out: a content-width slot, which would put the run near x=100.
     let run_start = commands
         .iter()
         .filter_map(|command| match command {
@@ -298,7 +305,10 @@ fn growing_inline_child_takes_share() {
         })
         .min()
         .expect("a glyph run");
-    assert!(run_start > 300, "run starts at {run_start}");
+    assert!(
+        (400..=460).contains(&run_start),
+        "run starts at {run_start}, expected the centre of a 700px share (Chrome: 431)"
+    );
 }
 
 /// align-items:stretch (the initial value): an auto-height item with a

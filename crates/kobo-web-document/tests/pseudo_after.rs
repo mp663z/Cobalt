@@ -539,7 +539,25 @@ fn flex_and_absolute_percent_are_currently_refused_by_the_default_background_pai
         paint_backgrounds(&BoxTree::from_style(&t), 785, 600).is_ok()
     };
     assert!(flex("width:100px"), "control: px flex item admitted");
-    for item in ["max-width:50%", "min-width:50%", "max-width:100px", "width:50%", "flex-basis:50%", "margin-left:25%"] {
+    // `width:50%` is no longer refused: against a definite 400px flex container it is an exact
+    // 200px, and it paints. Chrome 156 on this fixture (tools/chrome-probe.mjs, 785 wide, body
+    // margin 0) gives a 200x10 item at (0,0) and the 100px sibling at x=200, which is what is
+    // asserted below rather than only "it paints".
+    let html = "<!doctype html><style>body{margin:0}.f{display:flex;width:400px}.i{height:10px;background:#f00;width:50%}.j{height:10px;width:100px;background:#00f}</style><div class=f><div class=i></div><div class=j></div></div>";
+    let t = parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT);
+    let list = paint_backgrounds(&BoxTree::from_style(&t), 785, 600).expect("a percent flex item paints");
+    let fills: Vec<(i32, i32, u32, u32)> = list
+        .commands()
+        .iter()
+        .filter_map(|command| match command {
+            Command::Fill { rect, .. } => Some((rect.x, rect.y, rect.width, rect.height)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(fills, vec![(0, 0, 200, 10), (200, 0, 100, 10)]);
+    // Still refused, and each for its own reason: the percent min/max clamp, the percent basis, and
+    // the percent margin all need a resolution this painter does not do.
+    for item in ["max-width:50%", "min-width:50%", "max-width:100px", "flex-basis:50%", "margin-left:25%"] {
         assert!(!flex(item), "{item}");
     }
     // CORRECTED (reviewer 07:47): the earlier version asserted absolute boxes refuse, using

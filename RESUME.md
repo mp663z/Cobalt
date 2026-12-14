@@ -40,7 +40,12 @@ Gate: per-property agreement with Chrome at 489px, measured, never asserted. Num
    STILL NOT MODELLED, and disclosed in that test's comment: the parent's LINE ADVANCE past an
    inline-level box. A following sibling would start at the containing block's edge, not after the
    container. That is the next piece of the split if a case needs it.
-   Five failures left, all real gaps or expectation changes the split owns:
+   ONE failure left (2026-12-14 20:41): `unshrinkable_nested_overflow_still_stacks`. Chrome puts both
+   items on one line with overflow (356 then a 0-wide item at x=356); the engine stacks the row
+   because an unshrinkable nested row wider than its container is refused on purpose ("painting it
+   would spill past the border box"). Allowing the spill is a policy change that can move the wiki
+   render, so measure the render BEFORE and AFTER that change.
+   The rest of this list is done:
    - `flex_row_proto::r13_inline_flex_refused`: `display:inline-flex` paints a 600px block instead of
      shrink-to-fit to its 100px child. The outer axis is the bug.
    - `flex_nested_basic::growing_inline_child_takes_share` and `pure_inline_child_measured_by_content`
