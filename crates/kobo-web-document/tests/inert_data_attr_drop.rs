@@ -6,7 +6,10 @@ fn page(sheet: &str, attrs: &str) -> kobo_web_document::style_tree::StyleTree {
     kobo_web_document::parse_basic_style_tree(html.as_bytes(), &[], &Limits::DEFAULT,
         MediaContext::new(430).map(MediaContext::with_light_scheme), SupplyBudget::CANONICAL, None)
 }
-fn big() -> String { "v".repeat(3000) }
+// Above the per-attribute cap (64 KiB), so the value really is oversize. The cap was 2048 when
+// these tests were written; it is 64 KiB now because real Wikipedia data-mw values reach 41 KB,
+// and the document-wide attribute budget bounds the total instead.
+fn big() -> String { "v".repeat(70 * 1024) }
 #[test]
 fn unreferenced_data_attr_loss_is_inert_in_page_view() {
     let t = page("p{color:red}", &format!("data-mw='{}'", big()));
