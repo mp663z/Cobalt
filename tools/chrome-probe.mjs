@@ -16,6 +16,7 @@
 //
 // No packages: headless Chrome over the DevTools protocol from node's built-in WebSocket (node 22+).
 import { spawn } from 'node:child_process';
+import { resolve } from 'node:path';
 
 const argv = process.argv.slice(2);
 const positional = argv.filter((a) => !a.startsWith('--'));
@@ -67,7 +68,8 @@ const send = (method, params = {}) =>
 
 await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
-await send('Page.navigate', { url: `file://${file}` });
+// Absolute, so a relative fixture path from the repo root is not read as file://tools/...
+await send('Page.navigate', { url: `file://${resolve(file)}` });
 await sleep(600);
 if (flags.has('--zero-margin')) {
   await send('Runtime.evaluate', {
