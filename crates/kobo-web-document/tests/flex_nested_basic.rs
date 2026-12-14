@@ -228,27 +228,46 @@ fn unshrinkable_items_keep_the_overflow_fallback() {
     assert_eq!(stats.approximations.get("flex-row-basic"), Some(&1));
 }
 
-/// An unshrinkable nested flex row wider than its container is the one
-/// case that still stacks: painting it would spill past the border box.
+/// An unshrinkable nested flex row wider than its container no longer stacks. It used to, on the
+/// argument that painting it would spill past the border box; Chrome spills instead, and the panel
+/// can paint past the edge too. Chrome 156 on this fixture at this width: the row is 120x20, the
+/// unshrinkable item keeps its 356px content width at x=0, and the 50px sibling shrinks to nothing
+/// and paints no fill at all.
 #[test]
-fn unshrinkable_nested_overflow_still_stacks() {
-    let long = "l".repeat(80); // 80 chars x 8px + 8 = 648px > the 120px container
-    let (_, stats, _) = paint(&format!(
-        "<div style=\"display:flex;width:120px\"><div style=\"display:flex;flex-shrink:0\"><span>{long}</span></div><div style=\"width:50px\"><div style=\"height:20px\"></div></div></div>"
+fn unshrinkable_nested_overflow_spills_like_chrome() {
+    let long = "l".repeat(80); // 80 chars x 8px = 640px of content in a 120px row
+    let (commands, stats, _) = paint(&format!(
+        "<div style=\"display:flex;width:120px;background:#ccc\"><div style=\"display:flex;flex-shrink:0;background:#111\"><span>{long}</span></div><div style=\"width:50px;background:#eee\"><div style=\"height:20px\"></div></div></div>"
     ));
     assert_eq!(
         stats.approximations.get("flex-row-refused-nested-flex"),
-        Some(&1),
-        "{:?}",
+        None,
+        "the row lays out now: {:?}",
         stats.approximations
     );
-    // The outer row stacks on the refusal, and the nested container's own
-    // pure-inline content is not row-eligible either.
+    assert_eq!(
+        stats.approximations.get("flex-row-overflow-nested-flex"),
+        Some(&1),
+        "the spill is counted, not silent: {:?}",
+        stats.approximations
+    );
     assert_eq!(
         stats.approximations.get("flex-as-block"),
-        Some(&2),
-        "{:?}",
+        None,
+        "nothing stacks: {:?}",
         stats.approximations
+    );
+    let item = fills(&commands, 0x111111);
+    assert_eq!(item.len(), 1, "{item:?}");
+    assert_eq!((item[0].x, item[0].y), (0, 0));
+    assert!(
+        item[0].width > 120,
+        "the unshrinkable item keeps its content width past the container: {item:?}"
+    );
+    let sibling = fills(&commands, 0xeeeeee);
+    assert!(
+        sibling.is_empty(),
+        "the 50px sibling shrinks to nothing, as Chrome paints it: {sibling:?}"
     );
 }
 

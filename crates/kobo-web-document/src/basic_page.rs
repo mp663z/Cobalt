@@ -786,10 +786,15 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                             + self.margin_px(ks.margin_right, width);
                     }
                     nested_basis.push((c, sub_total));
-                    if !measurable
-                        || (sub_total > avail && self.tree.boxes[c].style.flex_shrink == 0)
-                    {
+                    // An unshrinkable nested row wider than the container used to stack the whole
+                    // row, on the argument that painting it would spill past the border box. Chrome
+                    // does spill: the item keeps its content width and the overflow is the page's
+                    // problem, not the row's. So the spill is allowed and counted, and only an
+                    // unmeasurable child still refuses.
+                    if !measurable {
                         refuse_nested = true;
+                    } else if sub_total > avail && self.tree.boxes[c].style.flex_shrink == 0 {
+                        self.stats.approx("flex-row-overflow-nested-flex");
                     }
                 }
             }
@@ -820,11 +825,22 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                             // slots below, so a padded item's own row
                             // admission sees its true content width (the
                             // hamburger label keeps 24px, not 8px).
-                            let v = i64::from(w.content)
+                            let mut v = i64::from(w.content)
                                 + pad_or_zero(cs.padding_left)
                                 + pad_or_zero(cs.padding_right)
                                 + ml
                                 + mr;
+                            // An UNSHRINKABLE nested row keeps its content width even when the
+                            // width pass handed it the container's: that overflow is what Chrome
+                            // paints, and the shrink pass below takes the space from the shrinkable
+                            // siblings instead.
+                            if cs.flex_shrink == 0 {
+                                if let Some((_, basis)) =
+                                    nested_basis.iter().find(|(b, _)| *b == c)
+                                {
+                                    v = v.max(basis + ml + mr);
+                                }
+                            }
                             slots.push(v);
                             fixed_total += v;
                         }
@@ -876,7 +892,14 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                                     let basis =
                                         nested_basis.iter().find(|(b, _)| *b == c).map(|(_, n)| *n);
                                     match basis {
-                                        Some(b) if cs.flex_grow == 0 && b <= avail => {
+                                        // An unshrinkable nested item keeps its content width even
+                                        // when that overflows: that is what Chrome does, and the
+                                        // row's shrink pass below then takes the space from the
+                                        // shrinkable siblings.
+                                        Some(b)
+                                            if cs.flex_grow == 0
+                                                && (b <= avail || cs.flex_shrink == 0) =>
+                                        {
                                             let v = b + ml + mr;
                                             slots.push(v);
                                             fixed_total += v;
@@ -965,7 +988,11 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                         .map(|(_, &v)| v)
                         .sum();
                     let excess = fixed_total - full;
-                    if weight_sum > 0 && excess <= shrinkable_total {
+                    // When the shrinkable slots cannot absorb the whole excess they go to zero and
+                    // the rest stays as overflow: the row still lays out and paints past the edge,
+                    // which is what Chrome does. Refusing the row here would stack a header that a
+                    // browser draws on one line.
+                    if weight_sum > 0 {
                         let mut next = slots.clone();
                         let mut order: Vec<usize> =
                             (0..slots.len()).filter(|&k| weights[k] > 0).collect();
@@ -980,7 +1007,9 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                             next[k] -= cut;
                             remaining -= cut;
                         }
-                        (remaining == 0).then_some(next)
+                        // `remaining` may still be positive when every shrinkable slot is already
+                        // at zero; that residue is the overflow the panel paints past its edge.
+                        Some(next)
                     } else {
                         None
                     }
@@ -1018,11 +1047,17 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                         self.stats.approx("flex-row-basic");
                     } else {
                         if overflow {
-                            self.stats.approx("flex-row-refused-overflow");
+                            // Equal shares would be too narrow to set text in, and stacking a
+                            // header on a fixed-width panel is worse than painting past the edge:
+                            // keep the measured slots and let the row overflow, counted. Chrome
+                            // spills here too.
+                            self.stats.approx("flex-row-overflow");
+                            flex_row = true;
+                            flex_slots = Some((slots.clone(), 0));
                         } else {
                             self.stats.approx("flex-row-refused-narrow");
+                            self.stats.approx("flex-as-block");
                         }
-                        self.stats.approx("flex-as-block");
                     }
                 }
             } else {
