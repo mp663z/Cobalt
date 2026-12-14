@@ -779,3 +779,35 @@ So the three links are `display:none` at 489 because of a media query whose cond
 Landed: `media_query` now unwraps `calc(...)` around a plain length, so `max-width: calc(639px)` parses. An inner expression with an operator still refuses, which is the safe direction for a media query.
 
 Not yet effective: pdiff is unchanged at 7.64 and the three links still paint. So either the block is still being dropped for another reason (the selector group, or the `screen and` prefix) or the rule applies and the links come from a different node. Next measurement: the media-block refusal counts and whether a selector group with two descendant selectors enrolls.
+
+## The render status contract (policy, 11:31)
+
+A page's render is one of three states. This replaces the single `unsupported` boolean, which could not
+express the difference we kept needing and which was re-litigated four times in one morning.
+
+- **COMPLETE**: no refusals recorded.
+- **APPROXIMATE**: we saw the whole document, and our modelling fell short somewhere. The page renders and
+  the painter draws it, and every category is counted, so the degree of approximation is visible and
+  attributable. Membership: unmodelled properties and values, unsupported selectors and selector groups,
+  dropped attributes (including budget drops), exhausted match-work budget, and the resource caps
+  (attribute bytes, custom-property map bytes, sheet aggregate).
+- **INCOMPLETE**: we never saw the whole input. The painter refuses, exactly as it does today on
+  `truncated`. Membership: input bytes over `Limits::max_input_bytes`, DOM node cap, and a decode that
+  could not be verified.
+
+The line between the last two is about the input, not about us. INCOMPLETE says we do not have the
+document. APPROXIMATE says we have it and our rendering of it is imperfect. A dropped class changes the
+cascade exactly as an unsupported selector does, and if that is a refusal then every real page is a
+refusal, which is the 7,100-refusal problem again.
+
+Migration, in this order, one step per commit:
+
+1. `RenderStatus` enum with the three states, and `StyleTree::status()` derived from the recorded reasons
+   plus the input-truncation fact. `unsupported` becomes a derived read: `status() == INCOMPLETE` where the
+   painter refuses, so the painter's refusal contract does not change in this step.
+2. Move each reason to its state explicitly, in one table, so a new reason cannot be added without
+   choosing a state: the same shape as `Computed::CASCADED`.
+3. Rewrite the tests that pin a refusal for an APPROXIMATE reason as an APPROXIMATE assertion with its
+   count. The four match-work tests and the attribute-loss family are the first of these.
+4. Only then: the decoded data-URI sheet limit with its own reason code, the derived flag, and the
+   Display axis split.
