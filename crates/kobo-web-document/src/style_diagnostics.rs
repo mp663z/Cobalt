@@ -60,6 +60,61 @@ impl RefusalReason {
     ];
 }
 
+/// How trustworthy a render is. The single boolean this replaces could not express the difference
+/// between "we never saw the whole document" and "we saw it and our modelling fell short", which is
+/// why the same question kept being re-answered in opposite directions.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Ord, PartialOrd)]
+pub enum RenderStatus {
+    /// Nothing was refused.
+    #[default]
+    Complete,
+    /// The whole document was seen and our modelling fell short somewhere. The page renders and
+    /// every category is counted, so the degree of approximation is visible and attributable.
+    Approximate,
+    /// We never saw the whole input. The painter refuses, because a cut-off page presented as a
+    /// whole one is a false green.
+    Incomplete,
+}
+
+impl RefusalReason {
+    /// The state each reason produces, in `ALL` order. A new reason cannot be added without
+    /// choosing a state: `every_reason_has_a_state` pins the length against the variant count.
+    ///
+    /// INCOMPLETE is about the INPUT, never about us: only a document we did not fully see belongs
+    /// there. Everything else is a modelling shortfall on a document we did see.
+    pub const STATES: [RenderStatus; 24] = [
+        RenderStatus::Incomplete,   // InputBytes: the document was cut off
+        RenderStatus::Incomplete,   // DomNodes: the node cap stopped the parse
+        RenderStatus::Approximate,  // DroppedAttributes
+        RenderStatus::Approximate,  // DroppedText
+        RenderStatus::Incomplete,   // Encoding: the bytes could not be verified
+        RenderStatus::Approximate,  // Quirks
+        RenderStatus::Approximate,  // MissingStylesheet
+        RenderStatus::Approximate,  // StylesheetCount
+        RenderStatus::Approximate,  // StylesheetMedia
+        RenderStatus::Approximate,  // StylesheetEncoding
+        RenderStatus::Approximate,  // CssScanBudget
+        RenderStatus::Approximate,  // CssMalformed
+        RenderStatus::Approximate,  // CssAtRule
+        RenderStatus::Approximate,  // CssCondition
+        RenderStatus::Approximate,  // CssSelector
+        RenderStatus::Approximate,  // CssSelectorGroup
+        RenderStatus::Approximate,  // CssDeclaration
+        RenderStatus::Approximate,  // ExpandedRules
+        RenderStatus::Approximate,  // MatchWork
+        RenderStatus::Approximate,  // MatchedDeclarations
+        RenderStatus::Approximate,  // InlineDeclarations
+        RenderStatus::Approximate,  // RetainedNodes
+        RenderStatus::Approximate,  // ComputedValue
+        RenderStatus::Approximate,  // SupplyAggregate
+    ];
+
+    #[must_use]
+    pub const fn state(self) -> RenderStatus {
+        Self::STATES[self as usize]
+    }
+}
+
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StyleDiagnostics {
     first: Option<RefusalReason>,
@@ -91,6 +146,33 @@ pub struct StyleDiagnostics {
     pub unresolved_var_invalidated_declarations: usize,
 }
 impl StyleDiagnostics {
+    /// Derived, never stored: the worst state any recorded reason implies. Because it is derived,
+    /// nothing can clear it by assigning to a flag.
+    #[must_use]
+    pub fn status(&self) -> RenderStatus {
+        let mut worst = RenderStatus::Complete;
+        for reason in RefusalReason::ALL {
+            if self.count(reason) > 0 && reason.state() > worst {
+                worst = reason.state();
+            }
+        }
+        worst
+    }
+
+    /// The categories that make a page APPROXIMATE, with their counts, so a caller can see why
+    /// rather than only that. Empty on a COMPLETE page.
+    #[must_use]
+    pub fn approximation_counts(&self) -> Vec<(RefusalReason, usize)> {
+        RefusalReason::ALL
+            .iter()
+            .filter(|reason| reason.state() == RenderStatus::Approximate)
+            .filter_map(|reason| {
+                let count = self.count(*reason);
+                (count > 0).then_some((*reason, count))
+            })
+            .collect()
+    }
+
     #[must_use]
     pub const fn first_reason(&self) -> Option<RefusalReason> {
         self.first
@@ -141,5 +223,55 @@ mod tests {
         assert_eq!(css.count(RefusalReason::DroppedAttributes), 1);
         assert_eq!(css.dropped_attributes, 16);
         assert_eq!(css.count(RefusalReason::MissingStylesheet), usize::MAX);
+    }
+}
+
+#[cfg(test)]
+mod render_status_tests {
+    use super::*;
+
+    /// A reason added without a state would shift this length and fail here rather than silently
+    /// defaulting to COMPLETE.
+    #[test]
+    fn every_reason_has_a_state() {
+        assert_eq!(RefusalReason::STATES.len(), RefusalReason::ALL.len());
+        for (index, reason) in RefusalReason::ALL.iter().enumerate() {
+            assert_eq!(*reason as usize, index, "ALL order must match the state table");
+        }
+    }
+
+    /// The line is about the input: a document we did not fully see is INCOMPLETE, and everything
+    /// we did see is at worst APPROXIMATE. If this ever grows, the new reason needs a decision.
+    #[test]
+    fn only_missing_input_is_incomplete() {
+        let incomplete: Vec<_> = RefusalReason::ALL
+            .iter()
+            .filter(|reason| reason.state() == RenderStatus::Incomplete)
+            .collect();
+        assert_eq!(
+            incomplete,
+            vec![
+                &RefusalReason::InputBytes,
+                &RefusalReason::DomNodes,
+                &RefusalReason::Encoding
+            ]
+        );
+    }
+
+    #[test]
+    fn status_is_derived_from_the_counts() {
+        let mut clean = StyleDiagnostics::default();
+        assert_eq!(clean.status(), RenderStatus::Complete);
+        assert!(clean.approximation_counts().is_empty());
+
+        clean.record(RefusalReason::CssSelector);
+        assert_eq!(clean.status(), RenderStatus::Approximate);
+        assert_eq!(
+            clean.approximation_counts(),
+            vec![(RefusalReason::CssSelector, 1)]
+        );
+
+        clean.record(RefusalReason::InputBytes);
+        assert_eq!(clean.status(), RenderStatus::Incomplete, "worst wins");
     }
 }

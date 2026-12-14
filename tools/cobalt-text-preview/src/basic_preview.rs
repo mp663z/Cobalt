@@ -72,6 +72,11 @@ pub struct Page {
     pub reserved_images: usize,
     /// Whether the host harness clipped content height.
     pub height_clamped: bool,
+    /// How trustworthy this render is: COMPLETE, APPROXIMATE (we saw the whole document and our
+    /// modelling fell short, with the counts below) or INCOMPLETE (we never saw the whole input).
+    pub status: kobo_web_document::style_diagnostics::RenderStatus,
+    /// The categories behind an APPROXIMATE status, with their counts.
+    pub approximations: Vec<(kobo_web_document::style_diagnostics::RefusalReason, usize)>,
 }
 
 /// Normalize supplied bytes and lay out once using deterministic bundled fonts.
@@ -279,6 +284,8 @@ pub fn prepare(
         stats,
         images,
         height_clamped: height > 100_000,
+        status: style.status(),
+        approximations: style.approximation_counts(),
     })
 }
 

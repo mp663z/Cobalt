@@ -300,6 +300,26 @@ impl SupplyBudget {
 }
 
 impl StyleTree {
+    /// The render status: the worst state any recorded reason implies, plus the input-truncation
+    /// fact, which is the only thing that can make a page INCOMPLETE on its own. Derived, so no
+    /// assignment can clear it.
+    #[must_use]
+    pub fn status(&self) -> crate::style_diagnostics::RenderStatus {
+        use crate::style_diagnostics::RenderStatus;
+        if self.truncated {
+            RenderStatus::Incomplete
+        } else {
+            self.diagnostics.status()
+        }
+    }
+
+    /// The categories that make this page APPROXIMATE, with their counts. Empty when COMPLETE, and
+    /// carried in the render result so a caller sees why rather than only that.
+    #[must_use]
+    pub fn approximation_counts(&self) -> Vec<(crate::style_diagnostics::RefusalReason, usize)> {
+        self.diagnostics.approximation_counts()
+    }
+
     /// Mark this page unsupported. The only writer of the flag: it raises and never clears, so a
     /// later stage cannot erase an earlier refusal. Reasons are recorded separately in
     /// `diagnostics`, which is why this takes none.
