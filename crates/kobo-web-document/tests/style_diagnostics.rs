@@ -1,3 +1,5 @@
+// The reasons are the evidence; `truncated` now means only that the input was cut off, so the cases
+// below assert the reason and the status rather than that one flag standing in for both.
 use kobo_web_document::{parse_style_tree, style_diagnostics::RefusalReason as R, Limits};
 fn parse(html: &str) -> kobo_web_document::style_tree::StyleTree {
     parse_style_tree(
@@ -22,15 +24,22 @@ fn clean_parse_has_no_refusal_and_exact_counts() {
 }
 #[test]
 fn attribute_loss_precedes_missing_resource_and_records_both() {
+    // A data-URI stylesheet href is exempt from the attribute cap now, so this fixture is sized
+    // against the sheet limit instead, and the refusal is that limit's own reason.
     let t = parse(&format!(
         "<link rel='stylesheet' href='data:text/css;base64,{}'><p>x</p>",
-        "A".repeat(2100)
+        "A".repeat(100_000)
     ));
-    assert_eq!(t.diagnostics.first_reason(), Some(R::DroppedAttributes));
-    assert_eq!(t.diagnostics.dropped_attributes, 1);
-    assert_eq!(t.diagnostics.count(R::MissingStylesheet), 1);
+    assert_eq!(t.diagnostics.count(R::DataSheetBytes), 1, "{:?}", t.diagnostics.first_reason());
+    assert_eq!(t.diagnostics.dropped_attributes, 0);
+    assert_eq!(t.diagnostics.count(R::MissingStylesheet), 0);
     assert_eq!(t.diagnostics.expanded_declarations, 0);
-    assert!(t.unsupported && t.truncated);
+    assert!(t.unsupported);
+    assert_eq!(
+        t.status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Approximate,
+        "an inline sheet over its limit is a modelling refusal, not a cut-off input"
+    );
 }
 #[test]
 fn input_bytes_and_text_caps_are_distinct() {
@@ -45,7 +54,13 @@ fn input_bytes_and_text_caps_are_distinct() {
     limits.max_text_bytes = 2;
     let t = parse_style_tree(raw, &[], &limits);
     assert_eq!(t.diagnostics.first_reason(), Some(R::DroppedText));
-    assert!(t.diagnostics.dropped_text && t.truncated);
+    // Dropped text is a modelling loss on a document we saw: the reason carries it, not the
+    // truncated flag.
+    assert!(t.diagnostics.dropped_text);
+    assert_eq!(
+        t.status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Approximate
+    );
     limits = Limits::DEFAULT;
     limits.max_nodes = 3;
     let t = parse_style_tree(raw, &[], &limits);
@@ -116,7 +131,10 @@ fn style_complexity_budget_reason_does_not_claim_dom_truncation() {
         "p{color:red}".repeat(256)
     ));
     assert_eq!(t.diagnostics.count(R::MatchedDeclarations), 1);
-    assert!(t.truncated);
+    assert_eq!(
+        t.status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Approximate
+    );
 }
 #[test]
 fn quirks_and_legacy_encoding_are_not_silent() {
