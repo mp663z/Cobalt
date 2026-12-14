@@ -49,12 +49,14 @@ fn big(ch: char, len: usize) -> String {
 
 #[test]
 fn img_src_retained_in_full_under_budget() {
-    let v = big('A', 3000);
+    // Over the ordinary 64 KiB attribute cap, which is what makes this a budget case at all: the cap
+    // was 2048 when this was written, so a 3000-byte value now needs no budget and uses none.
+    let v = big('A', 70_000);
     let t = parse(&format!(
         "<!doctype html><p>x</p><img src=\"data:image/png;base64,{v}\">"
     ));
-    assert_eq!((dropped(&t), retained(&t)), (0, 3022), "{:?}", reasons(&t));
-    // A value within the ordinary 2048 cap needs no budget and uses none.
+    assert_eq!((dropped(&t), retained(&t)), (0, 70_022), "{:?}", reasons(&t));
+    // A value within the ordinary 64 KiB cap needs no budget and uses none.
     let v = big('A', 2000);
     let t = parse(&format!(
         "<!doctype html><p>x</p><img src=\"data:image/png;base64,{v}\">"
@@ -100,11 +102,12 @@ fn aggregate_cap_is_saturating_and_first_come() {
 
 #[test]
 fn link_href_non_stylesheet_data_retained() {
-    let v = big('A', 2766);
+    // Over the ordinary 64 KiB attribute cap, like the img case above.
+    let v = big('A', 70_000);
     let t = parse(&format!(
         "<!doctype html><link rel=icon href=\"data:image/svg+xml;base64,{v}\"><p>x</p>"
     ));
-    assert_eq!((dropped(&t), retained(&t)), (0, 2792), "{:?}", reasons(&t));
+    assert_eq!((dropped(&t), retained(&t)), (0, 70_026), "{:?}", reasons(&t));
 }
 
 #[test]
@@ -138,7 +141,9 @@ fn data_text_css_href_never_uses_the_resource_budget() {
 
 #[test]
 fn deferred_classes_still_drop_and_taint() {
-    let v = big('A', 3000);
+    // Values are over the ordinary 64 KiB attribute cap: at 3000 bytes these classes were oversize
+    // only under the old 2048 cap, and a drop that no longer happens cannot be pinned.
+    let v = big('A', 70_000);
     for html in [
         format!("<!doctype html><p>x</p><a href=\"data:text/html;base64,{v}\">l</a>"),
         format!("<!doctype html><meta content=\"{v}\"><p>x</p>"),

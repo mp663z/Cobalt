@@ -112,26 +112,28 @@ fn foreign_and_unknown_names_are_not_passive() {
 
 #[test]
 fn parsed_merge_losses_and_dedupe_are_distinct() {
+    // Over the ordinary 64 KiB attribute cap (it was 2048 when this was written), so an attribute
+    // that is genuinely over-long is what these merges lose.
     let attrs = (0..32).fold(String::new(), |mut attrs, n| {
         write!(attrs, " a{n}='v'").unwrap();
         attrs
     });
     let full = format!(
         "<!doctype html><html{attrs}><body><html a0='{}' fresh='v' another='v'><p>x",
-        "x".repeat(2049)
+        "x".repeat(70_000)
     );
     let f = facts(&full);
     assert_eq!(f.merged_attributes_dropped, 2);
     assert!(!f.source_loss_free);
     let f = facts(&format!(
         "<!doctype html><html{attrs}><body><html a0='{}'><p>x",
-        "x".repeat(2049)
+        "x".repeat(70_000)
     ));
     assert_eq!(f.merged_attributes_dropped, 0);
     assert!(f.source_loss_free);
     let f = facts(&format!(
         "<!doctype html><body><body fresh='{}'>",
-        "x".repeat(2049)
+        "x".repeat(70_000)
     ));
     assert_eq!(f.merged_attributes_dropped, 1);
     let f = facts(&format!("<!doctype html><div{attrs} fresh='v'></div>"));
@@ -163,7 +165,7 @@ fn input_node_text_and_attribute_limits_are_distinct_loss_evidence() {
     }
     let f = facts(&format!(
         "<!doctype html><p data-long='{}'>x",
-        "a".repeat(2049)
+        "a".repeat(70_000)
     ));
     assert_eq!(f.dropped_attributes, 1);
     assert!(!f.source_loss_free);
@@ -323,7 +325,7 @@ fn repaired_attribute_merges_preserve_facts_when_no_storage_loss() {
     assert_eq!(a.profile.interaction_attrs, 1);
     assert_eq!(b.merged_attributes_dropped, 0);
     let d = parse(
-        format!("<!doctype html><body><body fresh='{}'>", "x".repeat(2049)).as_bytes(),
+        format!("<!doctype html><body><body fresh='{}'>", "x".repeat(70_000)).as_bytes(),
         &Limits::DEFAULT,
     );
     assert!(d.warnings.contains(&Warning::AttributesDropped));
@@ -333,21 +335,28 @@ fn repaired_attribute_merges_preserve_facts_when_no_storage_loss() {
 fn both_attribute_paths_feed_existing_style_loss_diagnostics() {
     use kobo_web_document::parse_style_tree;
     use kobo_web_document::style_diagnostics::RefusalReason;
+    // Over the ordinary 64 KiB attribute cap (2048 when this was written), so the loss is real.
     for html in [
-        format!("<!doctype html><div fresh='{}'>x</div>", "x".repeat(2049)),
-        format!("<!doctype html><body><body fresh='{}'>x", "x".repeat(2049)),
+        format!("<!doctype html><div fresh='{}'>x</div>", "x".repeat(70_000)),
+        format!("<!doctype html><body><body fresh='{}'>x", "x".repeat(70_000)),
     ] {
         let tree = parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT);
         assert_eq!(tree.diagnostics.dropped_attributes, 1);
-        assert!(tree.truncated);
+        // `truncated` means the input was cut off, which it was not. An attribute we could not keep
+        // is a modelling shortfall on a document we did see, so the tree is APPROXIMATE.
+        assert!(!tree.truncated);
+        assert_eq!(
+            tree.status(),
+            kobo_web_document::style_diagnostics::RenderStatus::Approximate
+        );
         assert_eq!(tree.diagnostics.count(RefusalReason::DroppedAttributes), 1);
         let d = parse(html.as_bytes(), &Limits::DEFAULT);
         assert!(d.warnings.contains(&Warning::AttributesDropped));
     }
     let html = format!(
         "<!doctype html><div fresh='{}'>x</div><body other='{}'>",
-        "x".repeat(2049),
-        "x".repeat(2049)
+        "x".repeat(70_000),
+        "x".repeat(70_000)
     );
     let tree = parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT);
     assert_eq!(tree.diagnostics.dropped_attributes, 2);

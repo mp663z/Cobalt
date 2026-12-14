@@ -1,5 +1,7 @@
-//! MEASUREMENT-ONLY prototype tests (isolated copy, unadopted). The narrow candidate lets only
-//! link[href^="data:text/css"] exceed the 2048-byte attribute cap, bounded per href and per document.
+//! Prototype tests for the narrow candidate, which shipped: only `link[href^="data:text/css"]` is
+//! exempt from the attribute cap. The exemption is unconditional now, so the per-href and
+//! per-document DOM caps these cases were written around no longer exist; what is left to measure
+//! is the sheet's own size limit, the supply budget and the decoder.
 use kobo_web_document::{measure, parse_style_tree_with_supply, style_diagnostics::RefusalReason as R, Limits, SupplyBudget};
 use std::sync::{atomic::Ordering, Mutex};
 static SERIAL: Mutex<()> = Mutex::new(()); // the toggles are process-global statics
@@ -34,77 +36,91 @@ fn page(links: &[(String, Option<&str>)], extra: &str) -> Vec<u8> {
 fn serial() -> std::sync::MutexGuard<'static, ()> {
     SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
-fn run(html: &[u8], href_cap: usize, agg: usize, sheet_max: usize, sheets: usize) -> (bool, Vec<(R, usize)>) {
+fn run(html: &[u8], sheet_max: usize, sheets: usize, agg: usize) -> (bool, Vec<(R, usize)>) {
     measure::EXEMPT_CAP.store(0, Ordering::Relaxed);
-    measure::SHEET_HREF_CAP.store(href_cap, Ordering::Relaxed);
-    measure::SHEET_AGG_CAP.store(agg, Ordering::Relaxed);
-    // `agg` is the aggregate supply budget, and it has to be the one the parser actually reads
+    // `agg` is the aggregate supply budget, the one the parser actually reads
     // (`SupplyBudget::max_aggregate_bytes`). It used to be wired to a DOM-side global that capped
     // data: hrefs by dropping the attribute, which is why these cases used to refuse through
-    // DroppedAttributes instead of the aggregate gate.
+    // DroppedAttributes instead of the aggregate gate. That global is gone with the cap.
     let aggregate = if agg == 0 { sheets * sheet_max } else { agg };
     let b = SupplyBudget { max_linked_sheets: sheets, max_sheet_bytes: sheet_max, max_aggregate_bytes: aggregate };
     let t = parse_style_tree_with_supply(html, &[], &Limits::DEFAULT, None, b);
-    measure::SHEET_HREF_CAP.store(0, Ordering::Relaxed);
-    measure::SHEET_AGG_CAP.store(0, Ordering::Relaxed);
     (t.unsupported, R::ALL.iter().filter(|r| t.diagnostics.count(**r) > 0).map(|r| (*r, t.diagnostics.count(*r))).collect())
 }
 fn data(css: &[u8]) -> String { format!("data:text/css;base64,{}", b64(css)) }
 
 #[test]
-fn off_by_default_a_large_sheet_href_is_dropped_loudly() {
+fn a_large_sheet_href_is_retained_and_the_sheets_own_limit_decides() {
     let _g = serial();
+    // This was the "off by default" half of a measurement pair: the href was dropped by the
+    // attribute cap unless a toggle exempted it. The exemption is unconditional now, so the only
+    // thing that can refuse a data-URI sheet is the sheet's own size limit.
     let h = page(&[(data(&css_of(6000)), None)], "");
-    let (unsupported, reasons) = run(&h, 0, 0, 262_144, 2);
+    let (unsupported, reasons) = run(&h, 262_144, 2, 0);
+    assert!(!unsupported, "a 6000-byte sheet is inside the sheet limit: {reasons:?}");
+    assert!(reasons.is_empty(), "{reasons:?}");
+    let over = page(&[(data(&css_of(70_000)), None)], "");
+    let (unsupported, reasons) = run(&over, 262_144, 2, 0);
     assert!(unsupported);
-    assert!(reasons.contains(&(R::DroppedAttributes, 1)), "{reasons:?}");
+    assert!(reasons.contains(&(R::DataSheetBytes, 1)), "{reasons:?}");
+    assert!(
+        !reasons.iter().any(|(r, _)| *r == R::DroppedAttributes),
+        "an oversize sheet is not an attribute loss: {reasons:?}"
+    );
 }
 #[test]
 fn narrow_on_a_large_valid_sheet_is_retained_decoded_and_clean() {
     let _g = serial();
     let h = page(&[(data(&css_of(6000)), None)], "");
-    let (unsupported, reasons) = run(&h, 1 << 20, 1 << 21, 262_144, 2);
+    let (unsupported, reasons) = run(&h, 262_144, 2, 0);
     assert!(!unsupported, "{reasons:?}");
     assert!(reasons.is_empty(), "{reasons:?}");
 }
 #[test]
 fn narrow_does_not_exempt_other_data_urls() {
     let _g = serial();
-    let big = "x".repeat(3000);
+    // Over the ordinary 64 KiB attribute cap: that cap is the only thing that drops a non-stylesheet
+    // data: value now, and the stylesheet href beside it is exempt from it.
+    let big = "x".repeat(70_000);
     // a non-CSS data: link href and an image data: src stay over-cap drops
     let h = page(&[(format!("data:text/html;base64,{big}"), None)], &format!("<img src=\"data:image/png;base64,{big}\">"));
-    let (_, reasons) = run(&h, 1 << 20, 1 << 21, 262_144, 2);
+    let (_, reasons) = run(&h, 262_144, 2, 0);
     assert!(reasons.contains(&(R::DroppedAttributes, 1)), "both are dropped as one loss record: {reasons:?}");
     let h2 = page(&[(data(&css_of(6000)), None)], &format!("<img src=\"data:image/png;base64,{big}\">"));
-    let (_, r2) = run(&h2, 1 << 20, 1 << 21, 262_144, 2);
+    let (_, r2) = run(&h2, 262_144, 2, 0);
     assert!(r2.contains(&(R::DroppedAttributes, 1)), "image src still dropped even though the sheet is kept: {r2:?}");
 }
 #[test]
-fn aggregate_cap_drops_the_excess_href_not_silently() {
+fn aggregate_cap_refuses_the_excess_sheet_not_silently() {
     let _g = serial();
+    // The aggregate is summed DECODED sheet bytes now, not retained href bytes: the href is never
+    // dropped, so the second sheet is refused by the aggregate gate and nothing is lost from the DOM.
     let one = data(&css_of(6000));
     let h = page(&[(one.clone(), None), (one.clone(), None)], "");
-    let (unsupported, reasons) = run(&h, 1 << 20, one.len() + 10, 262_144, 8); // room for exactly one
+    let (unsupported, reasons) = run(&h, 262_144, 8, 7000); // room for exactly one sheet's bytes
     assert!(unsupported);
-    assert!(reasons.contains(&(R::DroppedAttributes, 1)) && reasons.contains(&(R::MissingStylesheet, 1)), "{reasons:?}");
+    assert!(reasons.contains(&(R::SupplyAggregate, 1)), "{reasons:?}");
+    assert!(
+        !reasons.iter().any(|(r, _)| *r == R::DroppedAttributes),
+        "the excess sheet is refused, not dropped as an attribute: {reasons:?}"
+    );
 }
 #[test]
-fn per_href_cap_and_per_sheet_budget_refuse() {
+fn per_sheet_budget_refuses_and_the_href_is_never_dropped() {
     let _g = serial();
     let h = page(&[(data(&css_of(6000)), None)], "");
-    // href over the per-href cap: dropped
-    let (u, r) = run(&h, 4000, 1 << 21, 262_144, 2);
-    assert!(u && r.contains(&(R::DroppedAttributes, 1)), "{r:?}");
-    // retained but decoded size over the per-sheet budget: scan-budget refusal
-    let (u, r) = run(&h, 1 << 20, 1 << 21, 4000, 2);
-    assert!(u && r.iter().any(|(k, _)| *k == R::CssScanBudget), "{r:?}");
+    // The per-href cap is gone with the toggle that carried it, and the decoder owns the encoded
+    // bound, so an href of any size is retained and the per-sheet budget is what refuses.
+    let (u, r) = run(&h, 4000, 2, 0);
+    assert!(u && r.contains(&(R::DataSheetBytes, 1)), "{r:?}");
+    assert!(!r.iter().any(|(k, _)| *k == R::DroppedAttributes), "{r:?}");
 }
 #[test]
 fn sheet_count_ceiling_refuses_the_extra_sheet() {
     let _g = serial();
     let s = data(&css_of(3000));
     let h = page(&[(s.clone(), None), (s.clone(), None), (s.clone(), None)], "");
-    let (u, r) = run(&h, 1 << 20, 1 << 22, 262_144, 2);
+    let (u, r) = run(&h, 262_144, 2, 1 << 22);
     assert!(u && r.contains(&(R::StylesheetCount, 1)), "{r:?}");
 }
 #[test]
@@ -114,26 +130,22 @@ fn bad_payloads_and_dark_media_refuse() {
     let mut bad = css_of(3000);
     bad.push(0xFF);
     let h = page(&[(data(&bad), None)], "");
-    let (u, r) = run(&h, 1 << 20, 1 << 21, 262_144, 2);
+    let (u, r) = run(&h, 262_144, 2, 0);
     assert!(u && !r.is_empty(), "{r:?}");
     // invalid base64 length
     let h = page(&[(format!("data:text/css;base64,{}A", b64(&css_of(3000))), None)], "");
-    let (u, r) = run(&h, 1 << 20, 1 << 21, 262_144, 2);
+    let (u, r) = run(&h, 262_144, 2, 0);
     assert!(u && !r.is_empty(), "{r:?}");
     // a dark-scheme sheet is refused (not applied, not silently skipped)
     let h = page(&[(data(&css_of(3000)), Some("(prefers-color-scheme: dark)"))], "");
-    let (u, r) = run(&h, 1 << 20, 1 << 21, 262_144, 2);
+    let (u, r) = run(&h, 262_144, 2, 0);
     assert!(u && r.contains(&(R::StylesheetMedia, 1)), "{r:?}");
 }
 
 fn mt(html: &[u8]) -> (bool, String) {
     measure::EXEMPT_CAP.store(0, Ordering::Relaxed);
-    measure::SHEET_HREF_CAP.store(1 << 20, Ordering::Relaxed);
-    measure::SHEET_AGG_CAP.store(1 << 21, Ordering::Relaxed);
     let b = SupplyBudget { max_linked_sheets: 2, max_sheet_bytes: 262_144, max_aggregate_bytes: 2 * 262_144 };
     let t = parse_style_tree_with_supply(html, &[], &Limits::DEFAULT, None, b);
-    measure::SHEET_HREF_CAP.store(0, Ordering::Relaxed);
-    measure::SHEET_AGG_CAP.store(0, Ordering::Relaxed);
     let n = t.nodes.iter().find(|n| n.tag == "p");
     (t.unsupported, n.map(|n| format!("{:?}", n.style.margin_top)).unwrap_or_else(|| "NO_P".into()))
 }
@@ -174,6 +186,6 @@ fn link_then_style_document_order_both_retained_clean() {
     let mut h = page(&[(data(&css_of(6000)), None)], "");
     let s = String::from_utf8(h.clone()).unwrap().replace("</head>", "<style>p{margin-top:16px}</style></head>");
     h = s.into_bytes();
-    let (unsupported, reasons) = run(&h, 1 << 20, 1 << 21, 262_144, 2);
+    let (unsupported, reasons) = run(&h, 262_144, 2, 0);
     assert!(!unsupported, "{reasons:?}");
 }

@@ -165,6 +165,10 @@ fn data_arm_refusal_comes_from_the_decoder_before_the_aggregate_gate() {
     };
     let t = run(html, &[], b);
     assert!(t.unsupported);
-    assert_eq!(t.diagnostics.count(RefusalReason::CssScanBudget), 1);
+    // The decoder refuses the 128 B sheet on the data-URI sheet limit, which has its own reason now
+    // (it used to borrow the generic scanner budget). The point of the case is unchanged: the
+    // refusal happens before the aggregate gate, so the aggregate never sees those bytes.
+    assert_eq!(t.diagnostics.count(RefusalReason::DataSheetBytes), 1);
+    assert_eq!(t.diagnostics.count(RefusalReason::CssScanBudget), 0);
     assert_eq!(t.diagnostics.count(RefusalReason::SupplyAggregate), 0);
 }
