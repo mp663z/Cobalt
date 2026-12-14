@@ -326,7 +326,13 @@ impl Sink {
                         existing.len() >= MAX_ATTRIBUTES,
                     ));
                 }
-                if tag != "(merge)" {
+                if tag != "(merge)" && existing.len() < MAX_ATTRIBUTES
+                    && attribute.name.local.len() > 5
+                    && attribute.name.local.as_bytes()[..5].eq_ignore_ascii_case(b"data-")
+                {
+                    // Only a `data-*` value can be lost inertly: nothing in the style or layout
+                    // pipeline reads it. Every other dropped attribute stays a refusal, so it is
+                    // counted in `losses` alone and never in the inert tally.
                     self.inert_drops.set(self.inert_drops.get().saturating_add(1));
                     let mut names = self.inert_names.borrow_mut();
                     let lower = (&*attribute.name.local).to_ascii_lowercase();
