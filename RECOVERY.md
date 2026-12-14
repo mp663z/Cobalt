@@ -824,3 +824,18 @@ Remaining: 43 migrations of the same shape and 10 real questions (flex_basis_pro
 flex_shrink_proto led by the inline-flex sizing that needs the Display axis split; overflow_axes and
 overflow_hidden_bfc on the two-value overflow shorthand; prefilter_ext, css_paint_bridge, css_text_page,
 list_style_none, pseudo_after, source_facts unopened).
+
+## A safety mechanism behind a flag that is off (12:47)
+
+`dom::measure::EXEMPT_CAP`, `SHEET_HREF_CAP` and the resource-attribute budget all default to zero, so in
+production the exempt-retention path never ran and `retained_inline_sheet_href_bytes` was always zero. Fifteen
+tests asserted that machinery with the globals switched on in the test, which is why it looked alive. The only
+reason we found it is that those tests kept failing once the attribute cap moved.
+
+Two consequences now fixed: a `link[href^=data:text/css]` is exempt from the attribute-length cap unconditionally,
+so a data-URI stylesheet is judged by `data_stylesheet::MAX_DATA_SHEET_BYTES` (64 KiB decoded) rather than dying at
+the attribute cap first; and both `EncodedBudget` and `DecodedBudget` report `RefusalReason::DataSheetBytes`,
+because they are the same limit checked on the two sides of base64 expansion.
+
+The general rule: a limit that cannot be reached reads as protection and is decoration, and a mechanism whose only
+exercisers are tests that switch it on is indistinguishable from no mechanism.
