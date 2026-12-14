@@ -26,8 +26,18 @@ Gate: per-property agreement with Chrome at 489px, measured, never asserted. Num
      field named after declarations; a reason code is part of the contract, so a wrong one is worse than
      a missing one because it reads as an answer.
 2. **The Display axis split** (outer/inner; shrink-to-fit =
-   `min(max(min-content, available), max-content)`). Six failures left, all real gaps or
-   expectation changes the split owns:
+   `min(max(min-content, available), max-content)`).
+   LANDED: `computed_style::Outer`, `Display::outer()` (exhaustive on purpose, so the next display
+   value declares its axis at one place), `Display::is_flex_container()`, `CssBox.outer` set from the
+   parsed display, and `tests/display_axes.rs`. Inert so far: the suite was 5 failures before and
+   after, which is the proof the plumbing changed no behaviour.
+   REMAINING: the clamp itself. Two sites, both in the block-flow painter: the container's used
+   width (basic_page.rs, the flex slot block around line 660) and the parent's advance past an
+   inline-level box, so the next box starts at x=100 and not x=600. `intrinsic_width` already returns
+   (min, max) for a row flex container by summing its children, so the clamp inputs exist.
+   Chrome target for `r13_inline_flex_refused`, measured with the harness: container 100x20 at (0,0),
+   item 100x20 at (0,0) - shrink-to-fit to the single item.
+   Five failures left, all real gaps or expectation changes the split owns:
    - `flex_row_proto::r13_inline_flex_refused`: `display:inline-flex` paints a 600px block instead of
      shrink-to-fit to its 100px child. The outer axis is the bug.
    - `flex_nested_basic::growing_inline_child_takes_share` and `pure_inline_child_measured_by_content`

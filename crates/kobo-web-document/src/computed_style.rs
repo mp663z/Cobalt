@@ -351,6 +351,46 @@ pub enum Display {
     TableColumn,
 }
 
+/// How a box participates in its parent's formatting context: the OUTER half of the CSS display
+/// pair. `Display` stays the value the cascade parses and derives its two axes from it, so a new
+/// display value declares its axes once instead of adding an arm to every consumer. The INNER axis
+/// is `BoxKind`, which is what decides how a box lays out its own children.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Outer {
+    Block,
+    Inline,
+}
+
+impl Display {
+    /// The outer axis. Table roles and list items are block-level in this engine's block flow;
+    /// `inline`, `inline-block` and `inline-flex` are the inline-level ones.
+    #[must_use]
+    /// Deliberately exhaustive: a new display value has to choose its axis HERE, at the one place
+    /// the axes live, instead of inheriting a wildcard answer nobody looked at.
+    pub const fn outer(self) -> Outer {
+        match self {
+            Self::Inline | Self::InlineBlock | Self::InlineFlex => Outer::Inline,
+            Self::None
+            | Self::Block
+            | Self::ListItem
+            | Self::Flex
+            | Self::Table
+            | Self::TableRowGroup
+            | Self::TableRow
+            | Self::TableCell
+            | Self::TableCaption
+            | Self::TableColumn => Outer::Block,
+        }
+    }
+
+    /// The inner axis, for the one question every consumer of flex currently asks: is this a flex
+    /// container? Spelled here so `inline-flex` does not need its own arm at each site.
+    #[must_use]
+    pub const fn is_flex_container(self) -> bool {
+        matches!(self, Self::Flex | Self::InlineFlex)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Value {
     Display(Display),

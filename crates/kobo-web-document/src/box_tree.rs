@@ -38,6 +38,10 @@ pub struct CssBox {
     pub inline_phrase: bool,
     pub inline_attributes: bool,
     pub kind: BoxKind,
+    /// The OUTER axis: how this box participates in its parent's formatting context. `kind` is the
+    /// inner axis. An `inline-flex` container is `kind: Flex` with `outer: Inline`, which is what
+    /// makes it shrink-to-fit instead of filling its containing block.
+    pub outer: crate::computed_style::Outer,
     // Note: `style.padding_*` is the padding plus border edge, see `from_style`.
     /// Index into the styled arena; anonymous boxes have no DOM source.
     pub source: Option<usize>,
@@ -3419,6 +3423,7 @@ impl BoxTree {
                 inline_phrase: node.inline_phrase,
                 inline_attributes: node.inline_attributes,
                 kind,
+                outer: node.style.display.outer(),
                 source: Some(source),
                 parent,
                 children: Vec::new(),
@@ -3508,6 +3513,9 @@ impl BoxTree {
                         inline_phrase: false,
                         inline_attributes: false,
                         kind: BoxKind::Text,
+                        // A text box sits in the flow of its parent's line or block context; it has
+                        // no box of its own to shrink.
+                        outer: crate::computed_style::Outer::Block,
                         source: Some(source),
                         parent: Some(index),
                         children: Vec::new(),
@@ -3821,6 +3829,7 @@ impl BoxTree {
             inline_phrase: false,
             inline_attributes: false,
             kind: BoxKind::AnonymousBlock,
+            outer: crate::computed_style::Outer::Block,
             source: None,
             parent: Some(parent),
             children: std::mem::take(run),
