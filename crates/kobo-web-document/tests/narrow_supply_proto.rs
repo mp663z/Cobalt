@@ -29,11 +29,21 @@ fn page(links: &[(String, Option<&str>)], extra: &str) -> Vec<u8> {
     h.push_str(&format!("</head><body><p>text</p>{extra}</body></html>"));
     h.into_bytes()
 }
+/// The shared guard, recovering from poisoning: one test panicking must not turn every other test
+/// in this file into a phantom failure, because the failure count is how we know where we are.
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    SERIAL.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
 fn run(html: &[u8], href_cap: usize, agg: usize, sheet_max: usize, sheets: usize) -> (bool, Vec<(R, usize)>) {
     measure::EXEMPT_CAP.store(0, Ordering::Relaxed);
     measure::SHEET_HREF_CAP.store(href_cap, Ordering::Relaxed);
     measure::SHEET_AGG_CAP.store(agg, Ordering::Relaxed);
-    let b = SupplyBudget { max_linked_sheets: sheets, max_sheet_bytes: sheet_max, max_aggregate_bytes: sheets * sheet_max };
+    // `agg` is the aggregate supply budget, and it has to be the one the parser actually reads
+    // (`SupplyBudget::max_aggregate_bytes`). It used to be wired to a DOM-side global that capped
+    // data: hrefs by dropping the attribute, which is why these cases used to refuse through
+    // DroppedAttributes instead of the aggregate gate.
+    let aggregate = if agg == 0 { sheets * sheet_max } else { agg };
+    let b = SupplyBudget { max_linked_sheets: sheets, max_sheet_bytes: sheet_max, max_aggregate_bytes: aggregate };
     let t = parse_style_tree_with_supply(html, &[], &Limits::DEFAULT, None, b);
     measure::SHEET_HREF_CAP.store(0, Ordering::Relaxed);
     measure::SHEET_AGG_CAP.store(0, Ordering::Relaxed);
@@ -43,7 +53,7 @@ fn data(css: &[u8]) -> String { format!("data:text/css;base64,{}", b64(css)) }
 
 #[test]
 fn off_by_default_a_large_sheet_href_is_dropped_loudly() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let h = page(&[(data(&css_of(6000)), None)], "");
     let (unsupported, reasons) = run(&h, 0, 0, 262_144, 2);
     assert!(unsupported);
@@ -51,7 +61,7 @@ fn off_by_default_a_large_sheet_href_is_dropped_loudly() {
 }
 #[test]
 fn narrow_on_a_large_valid_sheet_is_retained_decoded_and_clean() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let h = page(&[(data(&css_of(6000)), None)], "");
     let (unsupported, reasons) = run(&h, 1 << 20, 1 << 21, 262_144, 2);
     assert!(!unsupported, "{reasons:?}");
@@ -59,7 +69,7 @@ fn narrow_on_a_large_valid_sheet_is_retained_decoded_and_clean() {
 }
 #[test]
 fn narrow_does_not_exempt_other_data_urls() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let big = "x".repeat(3000);
     // a non-CSS data: link href and an image data: src stay over-cap drops
     let h = page(&[(format!("data:text/html;base64,{big}"), None)], &format!("<img src=\"data:image/png;base64,{big}\">"));
@@ -71,7 +81,7 @@ fn narrow_does_not_exempt_other_data_urls() {
 }
 #[test]
 fn aggregate_cap_drops_the_excess_href_not_silently() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let one = data(&css_of(6000));
     let h = page(&[(one.clone(), None), (one.clone(), None)], "");
     let (unsupported, reasons) = run(&h, 1 << 20, one.len() + 10, 262_144, 8); // room for exactly one
@@ -80,7 +90,7 @@ fn aggregate_cap_drops_the_excess_href_not_silently() {
 }
 #[test]
 fn per_href_cap_and_per_sheet_budget_refuse() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let h = page(&[(data(&css_of(6000)), None)], "");
     // href over the per-href cap: dropped
     let (u, r) = run(&h, 4000, 1 << 21, 262_144, 2);
@@ -91,7 +101,7 @@ fn per_href_cap_and_per_sheet_budget_refuse() {
 }
 #[test]
 fn sheet_count_ceiling_refuses_the_extra_sheet() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let s = data(&css_of(3000));
     let h = page(&[(s.clone(), None), (s.clone(), None), (s.clone(), None)], "");
     let (u, r) = run(&h, 1 << 20, 1 << 22, 262_144, 2);
@@ -99,7 +109,7 @@ fn sheet_count_ceiling_refuses_the_extra_sheet() {
 }
 #[test]
 fn bad_payloads_and_dark_media_refuse() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     // invalid UTF-8 payload (0xFF) padded over the cap
     let mut bad = css_of(3000);
     bad.push(0xFF);
@@ -140,19 +150,19 @@ fn page2(order: &str, link: &str, style: &str) -> Vec<u8> {
 }
 #[test]
 fn cascade_link_then_style_later_wins() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let r = mt(&page2("ls", &data(&big("margin-top:8px")), "p{margin-top:16px}"));
     assert_eq!(r, (false, "Px(16)".into()), "{r:?}");
 }
 #[test]
 fn cascade_style_then_link_later_wins() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let r = mt(&page2("sl", &data(&big("margin-top:8px")), "p{margin-top:16px}"));
     assert_eq!(r, (false, "Px(8)".into()), "{r:?}");
 }
 #[test]
 fn cascade_specificity_beats_order_and_important_beats_both() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let r = mt(&page2("sl", &data(&big("margin-top:8px")), "html p{margin-top:16px}"));
     assert_eq!(r, (false, "Px(16)".into()), "specificity {r:?}");
     let r = mt(&page2("ls", &data(&big("margin-top:8px!important")), "html p{margin-top:16px}"));
@@ -160,7 +170,7 @@ fn cascade_specificity_beats_order_and_important_beats_both() {
 }
 #[test]
 fn link_then_style_document_order_both_retained_clean() {
-    let _g = SERIAL.lock().unwrap();
+    let _g = serial();
     let mut h = page(&[(data(&css_of(6000)), None)], "");
     let s = String::from_utf8(h.clone()).unwrap().replace("</head>", "<style>p{margin-top:16px}</style></head>");
     h = s.into_bytes();
