@@ -724,12 +724,6 @@ pub fn host_stylesheet_links(
     style_tree::host_sheet_links_in(&nodes, media, page, !cut && !dropped)
 }
 
-/// Per-href and per-document retention caps, derived from the sheet budget and sheet count.
-fn inline_href_caps(budget: &SupplyBudget) -> Option<(usize, usize)> {
-    let per = data_stylesheet::max_href_len(budget.max_sheet_bytes)?;
-    Some((per, per.checked_mul(budget.max_linked_sheets)?))
-}
-
 /// Page-view-only parse: HTML table roles use their UA defaults. Author
 /// block/none/inline overrides still win in the cascade. Other parse entries
 /// retain their existing exact-painter contract.
@@ -765,9 +759,6 @@ fn parse_style_tree_in(
     let text = decode(input, &mut warnings);
     let sink = dom::Sink::new(limits.max_text_bytes);
     if inline_sheets {
-        if let Some((per, aggregate)) = inline_href_caps(&budget) {
-            sink.set_inline_sheet_href_caps(per, aggregate);
-        }
         // Barrier-B: ext parse entries opt in to the resource-reference
         // retention budget; the default entry stays (0, 0) byte-identical.
         sink.set_resource_attr_caps(dom::RESOURCE_ATTR_PER_VALUE, dom::RESOURCE_ATTR_AGGREGATE);

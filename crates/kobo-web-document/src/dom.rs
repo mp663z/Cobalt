@@ -75,11 +75,6 @@ pub mod measure {
     pub static LOG: Mutex<Vec<(String, String, usize, bool)>> = Mutex::new(Vec::new());
     /// 0 = off. Otherwise link[href], img[src], source[srcset] may be up to this many bytes.
     pub static EXEMPT_CAP: AtomicUsize = AtomicUsize::new(0);
-    /// 0 = off. NARROW candidate: only link[href] starting with data:text/css (ASCII case-insensitive)
-    /// may exceed the 2048-byte cap, each up to this many bytes...
-    pub static SHEET_HREF_CAP: AtomicUsize = AtomicUsize::new(0);
-    /// ...and at most this many such bytes in total per document (beyond: normal drop + loss).
-    pub static SHEET_AGG_CAP: AtomicUsize = AtomicUsize::new(0);
     thread_local! { pub static TAG: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) }; }
 }
 
@@ -87,10 +82,6 @@ pub struct Sink {
     nodes: RefCell<Vec<Node>>,
     text_bytes: Cell<usize>,
     exempt_bytes: Cell<usize>,
-    /// Opt-in per-parse retention of oversize `link[href^=data:text/css]` values:
-    /// (per-href cap, per-document aggregate cap). (0, 0) is off and byte-identical
-    /// to the default behavior. Unlike `measure::*` this is not process-global.
-    inline_sheet_href: Cell<(usize, usize)>,
     /// Barrier-B opt-in per-parse retention of oversize resource-reference values
     /// (see RESOURCE_ATTR_PER_VALUE); (0, 0) is off and byte-identical to default.
     resource_attr: Cell<(usize, usize)>,
@@ -119,7 +110,6 @@ impl Sink {
             }]),
             text_bytes: Cell::new(0),
             exempt_bytes: Cell::new(0),
-            inline_sheet_href: Cell::new((0, 0)),
             resource_attr: Cell::new((0, 0)),
             res_attr_bytes: Cell::new(0),
             max_text_bytes,
@@ -133,13 +123,6 @@ impl Sink {
             attr_namespace_discarded: Cell::new(false),
             quirks_mode: Cell::new(QuirksMode::Quirks),
         }
-    }
-
-    /// Opt in to keeping (whole, uncounted as dropped) `link[href]` values that start
-    /// with `data:text/css` up to `per_href` bytes each and `aggregate` bytes per
-    /// document. Every other over-cap attribute still counts as dropped.
-    pub fn set_inline_sheet_href_caps(&self, per_href: usize, aggregate: usize) {
-        self.inline_sheet_href.set((per_href, aggregate));
     }
 
     /// Bytes of oversize `link[href]` values kept under an opt-in or measurement cap.
@@ -253,25 +236,6 @@ impl Sink {
                 continue;
             }
             let exempt_cap = measure::EXEMPT_CAP.load(std::sync::atomic::Ordering::Relaxed);
-            let (own_cap, own_agg) = self.inline_sheet_href.get();
-            let (sheet_cap, sheet_agg) = if own_cap > 0 {
-                (own_cap, own_agg)
-            } else {
-                (
-                    measure::SHEET_HREF_CAP.load(std::sync::atomic::Ordering::Relaxed),
-                    measure::SHEET_AGG_CAP.load(std::sync::atomic::Ordering::Relaxed),
-                )
-            };
-            let narrow = sheet_cap > 0
-                && tag == "link"
-                && &*attribute.name.local == "href"
-                && has_data_text_css_prefix(&attribute.value)
-                && attribute.value.len() <= sheet_cap
-                && self
-                    .exempt_bytes
-                    .get()
-                    .saturating_add(attribute.value.len())
-                    <= sheet_agg;
             // Barrier-B pin P1: one boolean arm in the SAME combined drop
             // condition below - no early continue/return; the 32-attribute
             // count cap always applies. Pin P3: saturating_add aggregate.
@@ -297,7 +261,6 @@ impl Sink {
                 && &*attribute.name.local == "href"
                 && has_data_text_css_prefix(&attribute.value);
             let exempt = data_sheet_href
-                || narrow
                 || resource
                 || (exempt_cap > 0
                     && matches!(

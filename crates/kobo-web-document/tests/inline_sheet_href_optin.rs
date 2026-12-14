@@ -328,26 +328,3 @@ fn header_case_charset_media_and_decoder_refusals_are_the_decoders() {
     assert_eq!(margin_top(&t), 16, "print media sheet not applied; {:?}", reasons(&t));
 }
 
-#[test]
-fn the_measurement_globals_no_longer_gate_a_sheet_href() {
-    use kobo_web_document::measure;
-    use std::sync::{atomic::Ordering, Mutex};
-    static SERIAL: Mutex<()> = Mutex::new(());
-    let _g = SERIAL.lock().unwrap();
-    // These two globals were the off switch for the exemption. With the exemption unconditional they
-    // cannot change the outcome, and a knob that reads as protection while doing nothing is worse
-    // than no knob at all: this pins that they are inert rather than leaving the claim untested.
-    let h = href(6000, "p{margin-top:7px}");
-    let html = page(&format!("<link rel=stylesheet href=\"{h}\">"));
-    measure::SHEET_HREF_CAP.store(100, Ordering::Relaxed); // far too small for the href
-    measure::SHEET_AGG_CAP.store(100, Ordering::Relaxed);
-    let on = optin(&html, &[], &Limits::DEFAULT, None, budget(8192, 2));
-    let off = plain(&html, &[], &Limits::DEFAULT, None, budget(8192, 2));
-    measure::SHEET_HREF_CAP.store(0, Ordering::Relaxed);
-    measure::SHEET_AGG_CAP.store(0, Ordering::Relaxed);
-    for (name, t) in [("optin", &on), ("plain", &off)] {
-        assert_eq!(t.diagnostics.dropped_attributes, 0, "{name}: a tiny global must not drop the href");
-        assert_eq!(margin_top(t), 7, "{name}: the sheet is still applied");
-        assert_eq!(t.diagnostics.retained_inline_sheet_href_bytes, h.len(), "{name}");
-    }
-}

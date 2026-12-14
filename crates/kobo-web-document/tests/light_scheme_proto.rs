@@ -1,11 +1,10 @@
 //! MEASUREMENT-ONLY: host-asserted light colour scheme for prefers-color-scheme. Unadopted scratch.
 
-use kobo_web_document::{MediaContext, measure, parse_style_tree_with_supply, style_diagnostics::RefusalReason as R, Limits, SupplyBudget};
+use kobo_web_document::{MediaContext, parse_style_tree_with_supply, Limits, SupplyBudget};
 fn page(media: &str) -> Vec<u8> {
     format!("<!doctype html><html><head><style media=\"{media}\">p{{margin-top:8px}}</style></head><body><p>t</p></body></html>").into_bytes()
 }
 fn run(media: &str, ctx: Option<MediaContext>) -> (bool, String) {
-    measure::SHEET_HREF_CAP.store(0, std::sync::atomic::Ordering::Relaxed);
     let t = parse_style_tree_with_supply(&page(media), &[], &Limits::DEFAULT, ctx, SupplyBudget::CANONICAL);
     let mt = t.nodes.iter().find(|n| n.tag == "p").map(|n| format!("{:?}", n.style.margin_top)).unwrap();
     (t.unsupported, mt)
