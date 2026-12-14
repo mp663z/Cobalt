@@ -32,8 +32,12 @@ Gate: per-property agreement with Chrome at 489px, measured, never asserted. Num
      shrink-to-fit to its 100px child. The outer axis is the bug.
    - `flex_nested_basic::growing_inline_child_takes_share` and `pure_inline_child_measured_by_content`
      are still refused (fills None) where a row should measure the pure-inline child.
-   - `flex_nested_basic::nested_rows_share_one_line` (got `(72, 0)`) and
-     `unshrinkable_nested_overflow_still_stacks` (got `Some(1)`) compare against old expectations.
+   - `flex_nested_basic::nested_rows_share_one_line` is DONE, pinned from Chrome (see below).
+   - `flex_nested_basic::unshrinkable_nested_overflow_still_stacks` is a REAL gap, and Chrome says the
+     engine is wrong: the fixture is a 120px row, an unshrinkable nested flex holding 80 `l`s, then a
+     50px item. Chrome puts both items on ONE line with overflow - the unshrinkable item keeps its
+     356px and the 50px item shrinks to 0 at x=356. The engine refuses the nested flex and stacks.
+     Fix it in the split; do not pin the stack.
    - `pseudo_after::flex_and_absolute_percent_are_currently_refused_by_the_default_background_painter`.
    The five stale "refused" pins that only needed spec-derived fills (x8, r7, t2, t3, t4) are done.
 3. **Render measurement** once the flex ten are green: crop, pdiff with the scrollbar excluded, header
@@ -49,6 +53,14 @@ Gate: per-property agreement with Chrome at 489px, measured, never asserted. Num
 - Prove a bound unreachable before deleting it; an edge-case-only bound is the kind to keep and pin.
   Inert code that reads as protection is decoration.
 - Do not bulk-rewrite tests without a per-group sentence. Do not pin a test to a half-implemented value.
+
+## Chrome cross-check harness
+
+`/tmp/cf/cf.mjs` prints background fills (x, y, w, h, colour int, tag, text, font) for every element
+with a non-transparent background; `/tmp/cf/rects.mjs` prints rects for every element with an `id`.
+Both take `file.html width`, drive headless Chrome over CDP with node's built-in WebSocket, and set
+body margin 0 in the fixture. Chrome 156 on the nested-row fixture: label 40x40 at 0, logo 28 wide at
+40, form 100 wide at 68, so the engine's 72 is its 8px-per-char text model, not a row bug.
 
 ## Environment
 

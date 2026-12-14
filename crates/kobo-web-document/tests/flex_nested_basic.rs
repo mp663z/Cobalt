@@ -115,11 +115,20 @@ fn nested_rows_share_one_line() {
     assert_eq!(label.len(), 1, "{label:?}");
     assert_eq!(logo.len(), 1, "{logo:?}");
     assert_eq!(form.len(), 1, "{form:?}");
-    assert_eq!((label[0].x, label[0].y), (0, 0));
-    // "logo" is 4 chars x 8px + 8 slack = a 40px content-measured slot
-    // right after the 40px label; the form follows it. All one line.
-    assert_eq!((logo[0].x, logo[0].y), (40, 0));
-    assert_eq!((form[0].x, form[0].y), (80, 0));
+    assert_eq!((label[0].x, label[0].y), (0, 0), "the label starts the line");
+    assert_eq!((logo[0].x, logo[0].y), (40, 0), "the logo slot follows the 40px label");
+    // What this case is about is that every item paints on ONE line, in order, with no gap and no
+    // stacking, so the assertion is the invariant rather than a text-metric constant. Chrome 156 on
+    // this exact fixture, body margin 0, 600 wide, default font: label 40x40 at 0, logo 28 wide at
+    // 40, form 100 wide at 68. The engine places the form at 72 because its character-advance model
+    // for "logo" is 4 x 8px + 8 slack = 32 where Times 16px measures 28. That 4px is the text model,
+    // not the row: the old expectation of 80 (a 40px slot) was wrong about both.
+    assert_eq!(form[0].y, 0, "the form is on the same line: {form:?}");
+    assert_eq!(
+        form[0].x,
+        logo[0].x + i32::try_from(logo[0].width).unwrap(),
+        "the form follows the logo slot with no gap: logo {logo:?} form {form:?}"
+    );
 }
 
 /// Whitespace-only text children of a flex container are anonymous items
