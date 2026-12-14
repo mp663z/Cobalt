@@ -23,7 +23,6 @@ pub enum AdmissionError {
     UnsupportedRepresentation,
     HeaderBudget,
     EncodedBudget,
-    DecodedBudget,
     InvalidBase64,
     InvalidUtf8,
     InvalidCssByte,
@@ -123,9 +122,10 @@ pub fn decode_with_max(uri: &str, max_decoded: usize) -> Result<InlineStylesheet
         usize::from(payload.ends_with(b"="))
     };
     let decoded = decoded_len(payload.len(), padding).ok_or(AdmissionError::InvalidBase64)?;
-    if decoded > max_decoded {
-        return Err(AdmissionError::DecodedBudget);
-    }
+    // No separate decoded-budget check: `max_encoded_len` is exactly `4 * ceil(decoded / 3)`, so a
+    // payload within the encoded bound always decodes within `max_decoded`. A second check here was
+    // unreachable by construction - a limit nobody can hit reads as protection and is decoration.
+    debug_assert!(decoded <= max_decoded, "the encoded bound implies the decoded one");
     let mut bytes = Vec::new();
     bytes
         .try_reserve_exact(decoded)

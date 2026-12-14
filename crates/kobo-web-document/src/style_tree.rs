@@ -1953,7 +1953,7 @@ fn data_admission_reason(error: crate::data_stylesheet::AdmissionError) -> Refus
         // The data-URI sheet limit is its own question, so it gets its own reason rather than the
         // generic scanner budget. `EncodedBudget` is the same limit checked on the encoded side
         // before allocating, so it reports the same reason.
-        E::DecodedBudget | E::EncodedBudget => RefusalReason::DataSheetBytes,
+        E::EncodedBudget => RefusalReason::DataSheetBytes,
         E::Allocation => RefusalReason::CssScanBudget,
         E::InvalidUtf8 | E::InvalidCssByte => RefusalReason::StylesheetEncoding,
         E::UnsupportedScheme
