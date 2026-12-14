@@ -48,7 +48,10 @@ fn unproven_or_unmodelled_shapes_refuse() {
         assert_eq!(fills(d, MT10), fills(hid, MT10), "{d}");
         assert!(fills(d, MT10).is_some(), "{d}");
     }
-    for d in ["overflow:hidden hidden", "overflow:hidden visible", "overflow:clip", "overflow:scroll", "overflow-x:visible", "overflow-y:scroll"] {
+    // `overflow: hidden hidden` is legal two-value CSS and is parsed now, so it is pinned to the
+    // single-value result it means rather than refused.
+    assert_eq!(fills("overflow:hidden hidden", MT10), fills(hid, MT10));
+    for d in ["overflow:hidden visible", "overflow:clip", "overflow:scroll", "overflow-x:visible", "overflow-y:scroll"] {
         assert_eq!(fills(d, MT10), None, "{d}");
     }
     // reviewer hole 2: 780px child with margin-left:50px passes width/margin-sign checks but its used right edge is 830 > 800

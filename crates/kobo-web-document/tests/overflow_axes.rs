@@ -60,11 +60,22 @@ fn unmodelled_overflow_shapes_stay_refused() {
     for (name, html) in REFUSED {
         assert!(fills(html).is_none(), "{name}");
     }
-    for v in ["overflow-x:visible", "overflow-y:visible", "overflow-x:scroll", "overflow-y:clip", "overflow-x:hidden hidden", "overflow:auto hidden"] {
+    for v in ["overflow-x:visible", "overflow-y:visible", "overflow-x:scroll", "overflow-y:clip", "overflow-x:hidden hidden"] {
         let html = format!("<!doctype html><style>body{{margin:0}}</style><div style='{v}'><div style='height:30px;background:#cde'></div></div>");
         assert!(fills(&html).is_none(), "{v}");
     }
 }
+/// `overflow: auto hidden` is legal CSS (two values, one per axis) and is parsed now, so it paints
+/// instead of refusing. The pin is the geometry, not merely that something painted: what the test
+/// protected before was that an unmodelled shape could not slip through silently, and the pin says
+/// exactly what this shape produces.
+#[test]
+fn two_value_overflow_paints_the_inner_block() {
+    let html = "<!doctype html><style>body{margin:0}</style><div style='overflow:auto hidden'><div style='height:30px;background:#cde'></div></div>";
+    let fills = fills(html).expect("two-value overflow is modelled");
+    assert_eq!(fills, vec![(0, 0, 800, 30, 0xccddee)], "{fills:?}");
+}
+
 #[test]
 fn default_entry_still_refuses_overflow_longhands_and_auto() {
     for v in ["overflow-x:hidden", "overflow-y:auto", "overflow:auto"] {

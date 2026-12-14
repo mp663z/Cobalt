@@ -30,9 +30,12 @@ pub enum RefusalReason {
     /// NEW supply-budget gate: summed decoded supplied-sheet bytes over
     /// `SupplyBudget::max_aggregate_bytes`. Never recorded under CANONICAL.
     SupplyAggregate,
+    /// A `data:text/css` stylesheet a page supplies inline is over
+    /// `data_stylesheet::MAX_DATA_SHEET_BYTES`. Its own limit, not the attribute cap's.
+    DataSheetBytes,
 }
 impl RefusalReason {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 25] = [
         Self::InputBytes,
         Self::DomNodes,
         Self::DroppedAttributes,
@@ -57,6 +60,7 @@ impl RefusalReason {
         Self::RetainedNodes,
         Self::ComputedValue,
         Self::SupplyAggregate,
+        Self::DataSheetBytes,
     ];
 }
 
@@ -82,7 +86,7 @@ impl RefusalReason {
     ///
     /// INCOMPLETE is about the INPUT, never about us: only a document we did not fully see belongs
     /// there. Everything else is a modelling shortfall on a document we did see.
-    pub const STATES: [RenderStatus; 24] = [
+    pub const STATES: [RenderStatus; 25] = [
         RenderStatus::Incomplete,   // InputBytes: the document was cut off
         RenderStatus::Incomplete,   // DomNodes: the node cap stopped the parse
         RenderStatus::Approximate,  // DroppedAttributes
@@ -107,6 +111,7 @@ impl RefusalReason {
         RenderStatus::Approximate,  // RetainedNodes
         RenderStatus::Approximate,  // ComputedValue
         RenderStatus::Approximate,  // SupplyAggregate
+        RenderStatus::Approximate,  // DataSheetBytes
     ];
 
     #[must_use]
@@ -118,7 +123,7 @@ impl RefusalReason {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StyleDiagnostics {
     first: Option<RefusalReason>,
-    counts: [usize; 24],
+    counts: [usize; 25],
     /// Original byte length, including any unread tail.
     pub input_bytes: usize,
     /// DOM nodes created from the consumed prefix. Not necessarily complete.

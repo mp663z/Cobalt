@@ -79,9 +79,15 @@ fn inheritance_and_cascade() {
 
 #[test]
 fn every_other_value_and_the_other_longhands_stay_refused() {
-    for v in ["disc", "decimal", "circle", "square", "\"-\"", "lower-roman", "NONE x", "none none", "", "var(--x)", "symbols(cyclic \"*\")"] {
+    for v in ["disc", "decimal", "circle", "square", "\"-\"", "lower-roman", "NONE x", "none none", "", "symbols(cyclic \"*\")"] {
         assert!(ext(&format!("ul{{list-style-type:{v}}}"), LIST).unsupported, "{v}");
     }
+    // `list-style-type: var(--x)` with no definition is not a page refusal: the declaration is
+    // invalid at computed-value time and is counted, and the page renders. Asserted as a count so
+    // the mechanism is pinned rather than the absence of an error.
+    let t = ext("ul{list-style-type:var(--x)}", LIST);
+    assert!(!t.unsupported);
+    assert_eq!(t.diagnostics.unresolved_var_invalidated_declarations, 1);
     // EXPECTATION CHANGED (lh/ls1): `list-style:none` is now admitted under ext (see tests/list_style_shorthand_none.rs).
     for d in ["list-style-image:none", "list-style-position:inside", "counter-reset:list-item 0", "counter-increment:list-item 0"] {
         assert!(ext(&format!("ul{{{d}}}"), LIST).unsupported, "{d}");

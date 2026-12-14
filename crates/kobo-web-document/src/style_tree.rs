@@ -1950,7 +1950,10 @@ pub(crate) fn host_sheet_links_in(
 fn data_admission_reason(error: crate::data_stylesheet::AdmissionError) -> RefusalReason {
     use crate::data_stylesheet::AdmissionError as E;
     match error {
-        E::EncodedBudget | E::DecodedBudget | E::Allocation => RefusalReason::CssScanBudget,
+        // The decoded-sheet limit is its own question, so it gets its own reason rather than being
+        // reported as the generic scanner budget.
+        E::DecodedBudget => RefusalReason::DataSheetBytes,
+        E::EncodedBudget | E::Allocation => RefusalReason::CssScanBudget,
         E::InvalidUtf8 | E::InvalidCssByte => RefusalReason::StylesheetEncoding,
         E::UnsupportedScheme
         | E::UnsupportedMedia
@@ -2089,7 +2092,12 @@ fn matched_rules(
                             unsupported = true;
                             continue;
                         }
-                        match crate::data_stylesheet::decode_with_max(href, budget.max_sheet_bytes)
+                        match crate::data_stylesheet::decode_with_max(
+                            href,
+                            budget
+                                .max_sheet_bytes
+                                .min(crate::data_stylesheet::MAX_DATA_SHEET_BYTES),
+                        )
                         {
                             Ok(sheet) => {
                                 linked += 1;

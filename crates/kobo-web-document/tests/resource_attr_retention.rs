@@ -40,6 +40,9 @@ fn img_margin_top(t: &StyleTree) -> u32 {
         .parse()
         .unwrap_or(0)
 }
+// Fixtures are sized against the limits that actually apply. The per-attribute cap is 64 KiB now
+// (it was 2048 when these were written, which is below real `data-mw` values), so a "big" value here
+// has to be over the resource budget being tested, not merely over the old attribute cap.
 fn big(ch: char, len: usize) -> String {
     ch.to_string().repeat(len)
 }

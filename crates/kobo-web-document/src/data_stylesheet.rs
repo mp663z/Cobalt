@@ -6,6 +6,14 @@
 
 /// The existing CSS scanner limit, not a new or increased resource budget.
 pub const MAX_DECODED_BYTES: usize = crate::style_syntax::MAX_BYTES;
+
+/// Limit on a `data:text/css` stylesheet a page supplies inline, in DECODED bytes. This is its own
+/// quantity and not a by-product of the attribute-length cap: before this existed the only thing
+/// bounding an inline sheet was the 2048-byte attribute cap, so raising that cap for real `data-mw`
+/// values silently raised the sheet limit by 32 times and no test noticed, because the tests were
+/// written against the joint limit. Attribute length and stylesheet size are different questions
+/// and each gets its own constant and its own reason code.
+pub const MAX_DATA_SHEET_BYTES: usize = 64 * 1024;
 const MAX_HEADER_BYTES: usize = 64;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
