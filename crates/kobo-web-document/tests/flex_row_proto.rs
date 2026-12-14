@@ -76,8 +76,14 @@ fn r12_flex_shorthand_superseded_now_supported() {
 }
 
 #[test]
-fn r13_inline_flex_refused() {
-    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:inline-flex;background:#eee'><div style='width:100px;height:20px;background:#9cf'></div></div></body></html>"#), None);
+fn r13_inline_flex_shrink_to_fits() {
+    // Refused while an inline-level flex container had no outer axis: it took the whole containing
+    // block and painted a 600px box. The outer axis makes it shrink-to-fit, and Chrome 156 on this
+    // fixture (tools/chrome-probe.mjs, 600 wide) gives a 100x20 container at (0,0) with its 100x20
+    // item at (0,0), which is what the engine now paints. The parent's line advance past an
+    // inline-level box is still not modelled: a following sibling would start at the container's
+    // containing block edge rather than after it.
+    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:inline-flex;background:#eee'><div style='width:100px;height:20px;background:#9cf'></div></div></body></html>"#), Some(vec![(0, 0, 100, 20, 0xeeeeee), (0, 0, 100, 20, 0x99ccff)]));
 }
 
 #[test]

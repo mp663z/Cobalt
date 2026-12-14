@@ -31,12 +31,15 @@ Gate: per-property agreement with Chrome at 489px, measured, never asserted. Num
    value declares its axis at one place), `Display::is_flex_container()`, `CssBox.outer` set from the
    parsed display, and `tests/display_axes.rs`. Inert so far: the suite was 5 failures before and
    after, which is the proof the plumbing changed no behaviour.
-   REMAINING: the clamp itself. Two sites, both in the block-flow painter: the container's used
-   width (basic_page.rs, the flex slot block around line 660) and the parent's advance past an
-   inline-level box, so the next box starts at x=100 and not x=600. `intrinsic_width` already returns
-   (min, max) for a row flex container by summing its children, so the clamp inputs exist.
-   Chrome target for `r13_inline_flex_refused`, measured with the harness: container 100x20 at (0,0),
-   item 100x20 at (0,0) - shrink-to-fit to the single item.
+   CLAMP LANDED: `WidthPass` in box_tree.rs clamps an inline-level flex container with an auto width
+   to `min(max(min-content, available), max-content)` using `intrinsic_width`, which sums a row's
+   children. Without advances on an entry, a px-width child still measures exactly and anything
+   needing a glyph advance refuses rather than being guessed. r13 now paints Chrome's 100x20 at (0,0)
+   with its 100x20 item (measured with the harness) and the test was migrated to that with its
+   sentence.
+   STILL NOT MODELLED, and disclosed in that test's comment: the parent's LINE ADVANCE past an
+   inline-level box. A following sibling would start at the containing block's edge, not after the
+   container. That is the next piece of the split if a case needs it.
    Five failures left, all real gaps or expectation changes the split owns:
    - `flex_row_proto::r13_inline_flex_refused`: `display:inline-flex` paints a 600px block instead of
      shrink-to-fit to its 100px child. The outer axis is the bug.

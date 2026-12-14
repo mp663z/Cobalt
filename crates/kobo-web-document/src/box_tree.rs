@@ -2630,6 +2630,46 @@ impl WidthPass {
                                 )
                             };
                             let mut used = solve(node.style.width);
+                            // An INLINE-level flex container shrink-to-fits: CSS 2.1 10.3.9 /
+                            // Flexbox 9.2, width = min(max(min-content, available), max-content).
+                            // An auto width would otherwise take the whole containing block, which
+                            // is the answer for a BLOCK-level flex container and the wrong one here:
+                            // a 100px inline-flex would paint as a 600px block and the next inline
+                            // sibling would start at 600. This is the outer axis doing its one job.
+                            if node.kind == BoxKind::Flex
+                                && node.outer == crate::computed_style::Outer::Inline
+                                && matches!(node.style.width, Length::Auto)
+                            {
+                                let measured = match advance.as_deref_mut() {
+                                    Some(measure) => tree.intrinsic_width(index, 0, measure),
+                                    // No advances on this entry: a child with a px width still
+                                    // measures exactly, and anything that would need a glyph
+                                    // advance refuses instead of being guessed.
+                                    None => {
+                                        let mut no_advance = |_: char,
+                                                              _: u32,
+                                                              _: bool,
+                                                              _: Option<
+                                            crate::computed_style::GenericFamily,
+                                        >| None;
+                                        tree.intrinsic_width(index, 0, &mut no_advance)
+                                    }
+                                };
+                                match measured {
+                                    Some((min_content, max_content)) => {
+                                        let available = i64::from(used.content);
+                                        let fit = min_content.max(available).min(max_content);
+                                        if let Ok(fit) = u32::try_from(fit.max(0)) {
+                                            used = solve(Length::Px(fit));
+                                        } else {
+                                            result.unsupported = true;
+                                        }
+                                    }
+                                    // No advances: an inline-level box whose content cannot be
+                                    // measured is refused, never guessed at the block width.
+                                    None => result.unsupported = true,
+                                }
+                            }
                             // CANDIDATE (ext only): CSS 2.1 10.4 min/max-width clamp for an admitted in-flow static block.
                             // `solve` takes a content-box width for ContentBox and a border-box width for BorderBox, and min/max
                             // apply to the same box as `width`, so the clamp compares and re-solves in that box (FL31).
