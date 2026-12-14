@@ -79,7 +79,7 @@ impl PageMode {
     ) -> Option<kobo_web_document::style_tree::HostSheetLinks> {
         let width = Self::css_width(metrics, zoom)?;
         let media = kobo_web_document::MediaContext::new(width).map(kobo_web_document::MediaContext::with_light_scheme);
-        let ((normalised, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(bytes);
+        let ((normalised, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(bytes, 800);
         let limits = kobo_web_document::Limits {
             max_input_bytes: 8 * 1024 * 1024,
             ..kobo_web_document::Limits::DEFAULT

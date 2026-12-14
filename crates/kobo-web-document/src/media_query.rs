@@ -173,16 +173,54 @@ fn feature(inner: &str, media: MediaContext) -> Option<bool> {
     } else {
         return None;
     };
-    // `max-width: calc(639px)` is a plain length wrapped in calc; unwrap it. An inner expression
-    // with an operator still fails the number+unit parse below and refuses, which is the safe
-    // answer - a mis-evaluated media query silently drops or applies a whole block.
+    // `calc(...)` around a length is unwrapped, and one addition or subtraction of two lengths in
+    // the same unit is computed exactly. Wikipedia writes its narrow breakpoint as
+    // `calc(640px - 1px)`; refusing it dropped ten blocks of narrow-only rules, which is how the
+    // header's own display:none rule went missing. Anything else inside calc still refuses.
     let value = value
         .strip_prefix("calc(")
         .and_then(|v| v.strip_suffix(')'))
         .map_or(value, |v| v.trim_matches(|c: char| c.is_ascii_whitespace()));
-    let unit_at = value.find(|c: char| !(c.is_ascii_digit() || c == '.'))?;
-    let (number, unit) = value.split_at(unit_at);
-    let per_unit = if unit.eq_ignore_ascii_case("px") {
+    let (bound, scale) = match sum_of_lengths(value) {
+        Some((left, right, add)) => {
+            let (left, left_scale) = length_in_px_scaled(left.trim())?;
+            let (right, right_scale) = length_in_px_scaled(right.trim())?;
+            let scale = left_scale.max(right_scale);
+            let left = left.checked_mul(scale / left_scale)?;
+            let right = right.checked_mul(scale / right_scale)?;
+            let bound = if add {
+                left.checked_add(right)?
+            } else {
+                left.checked_sub(right)?
+            };
+            (bound, scale)
+        }
+        None => length_in_px_scaled(value)?,
+    };
+    let viewport = u128::from(media.viewport_width_px).checked_mul(scale)?;
+    Some(if min {
+        viewport >= bound
+    } else {
+        viewport <= bound
+    })
+}
+
+/// Split `a <op> b` on the single top-level `+` or `-` of a calc body, `true` for addition.
+/// No parentheses: a nested one already refused above.
+fn sum_of_lengths(text: &str) -> Option<(&str, &str, bool)> {
+    for (operator, add) in [(" + ", true), (" - ", false)] {
+        if let Some((left, right)) = text.split_once(operator) {
+            return Some((left, right, add));
+        }
+    }
+    None
+}
+
+/// A length in `px`, as (value scaled by `10^fraction_digits`, that scale).
+fn length_in_px_scaled(text: &str) -> Option<(u128, u128)> {
+    let unit_at = text.find(|c: char| !(c.is_ascii_digit() || c == '.'))?;
+    let (number, unit) = text.split_at(unit_at);
+    let per_unit: u128 = if unit.eq_ignore_ascii_case("px") {
         1
     } else if unit.eq_ignore_ascii_case("em") {
         INITIAL_FONT_PX
@@ -190,13 +228,7 @@ fn feature(inner: &str, media: MediaContext) -> Option<bool> {
         return None;
     };
     let (numerator, scale) = decimal(number)?;
-    let viewport = u128::from(media.viewport_width_px).checked_mul(scale)?;
-    let bound = numerator.checked_mul(per_unit)?;
-    Some(if min {
-        viewport >= bound
-    } else {
-        viewport <= bound
-    })
+    Some((numerator.checked_mul(per_unit)?, scale))
 }
 
 /// Unsigned decimal as (digits as integer, `10^fraction_digits`). No sign, no
@@ -349,5 +381,27 @@ mod calc_prelude_tests {
         }
         let wide = MediaContext::new(1024).expect("media").with_light_scheme();
         assert!(matches!(evaluate("screen and (max-width: calc(639px))", Some(wide)), MediaFit::Skip), "must not match at 1024");
+    }
+}
+
+#[cfg(test)]
+mod calc_arithmetic_tests {
+    use super::{evaluate, MediaContext};
+
+    #[test]
+    fn calc_of_two_lengths_is_computed_not_refused() {
+        let narrow = Some(MediaContext::new(489).unwrap());
+        let wide = Some(MediaContext::new(641).unwrap());
+        // Wikipedia's real breakpoint: `calc(640px - 1px)` is 639px.
+        assert_eq!(evaluate("screen and (max-width: calc(640px - 1px))", narrow), crate::style_syntax::MediaFit::Screen);
+        assert_eq!(evaluate("screen and (max-width: calc(640px - 1px))", wide), crate::style_syntax::MediaFit::Skip);
+        assert_eq!(evaluate("screen and (min-width: calc(600px + 40px))", wide), crate::style_syntax::MediaFit::Screen);
+        assert_eq!(evaluate("screen and (min-width: calc(600px + 40px))", narrow), crate::style_syntax::MediaFit::Skip);
+        // Anything else inside calc still refuses rather than guessing.
+        assert_eq!(evaluate("screen and (max-width: calc(100% - 2px))", narrow), crate::style_syntax::MediaFit::Unknown);
+        assert_eq!(evaluate("screen and (max-width: calc(640px * 2))", narrow), crate::style_syntax::MediaFit::Unknown);
+        // Mixed units are still exact: 640px - 2em is 608px at the initial 16px font size.
+        assert_eq!(evaluate("screen and (max-width: calc(640px - 2em))", narrow), crate::style_syntax::MediaFit::Screen);
+        assert_eq!(evaluate("screen and (max-width: calc(640px - 2em))", Some(MediaContext::new(609).unwrap())), crate::style_syntax::MediaFit::Skip);
     }
 }

@@ -279,7 +279,7 @@ impl PageView {
         base: &kobo_web_document::Url,
         limit: usize,
     ) -> Vec<(String, kobo_web_document::Url)> {
-        let ((bytes, _), _, _) = normalize_for_basic_full(bytes);
+        let ((bytes, _), _, _) = normalize_for_basic_full(bytes, 800);
         let limits = Limits {
             max_input_bytes: 8 * 1024 * 1024,
             ..Limits::DEFAULT
@@ -351,7 +351,7 @@ impl PageView {
         if css_width == 0 || page_height_css == 0 || scale == 0 {
             return Err("viewport");
         }
-        let ((bytes, _prefilter), _rows, _chrome) = normalize_for_basic_full(bytes);
+        let ((bytes, _prefilter), _rows, _chrome) = normalize_for_basic_full(bytes, 800);
         let budget = crate::page_mode::SHEET_BUDGET;
         let limits = Limits {
             max_input_bytes: 8 * 1024 * 1024,

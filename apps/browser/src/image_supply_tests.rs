@@ -615,7 +615,7 @@ fn audit_local_realpage_painter_census() {
     let sheets: Vec<Vec<u8>> = std::env::var("KOBO_AUDIT_SHEETS").ok().map(|dir| {
         (0..2).map(|i| std::fs::read(format!("{dir}/sheet-{i}.css")).unwrap()).collect()
     }).unwrap_or_default();
-    let ((normal, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(&bytes);
+    let ((normal, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(&bytes, 800);
     let filtered: Vec<_> = sheets.iter().map(|s| kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&normal, s).0).collect();
     let tree = kobo_web_document::parse_basic_style_tree(&normal, &filtered, &kobo_web_document::Limits::DEFAULT, kobo_web_document::MediaContext::new(430).map(kobo_web_document::MediaContext::with_light_scheme), crate::page_mode::SHEET_BUDGET, None);
     eprintln!("style diagnostics {:?}", tree.diagnostics);

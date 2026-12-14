@@ -86,7 +86,7 @@ pub fn prepare(
     if !(1..=4096).contains(&width) {
         return Err("width must be in 1..=4096");
     }
-    let ((bytes, _), _, _) = normalize_for_basic_full(html);
+    let ((bytes, _), _, _) = normalize_for_basic_full(html, width);
     // Sheets pass through RAW: `:link`/`:visited` are resolved by the
     // state-aware entry below and `pt` by the length parser.
     let media = MediaContext::new(width)
@@ -117,10 +117,38 @@ pub fn prepare(
     };
     // Static-state prefilter: off-canvas drawers, screen-reader-only text and false @media blocks are folded
     // before the cascade, because the engine has no transform or clipping support.
+    let mut prefilter_stats = Vec::new();
     let sheets: Vec<Vec<u8>> = sheets
         .iter()
-        .map(|sheet| kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&bytes, sheet).0)
+        .map(|sheet| {
+            let (filtered, stats) = kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(
+                &bytes,
+                sheet,
+                media.viewport_width_px(),
+            );
+            prefilter_stats.push(stats);
+            filtered
+        })
         .collect();
+    // Diagnostic (env-gated): the prefilter's own media-block count, and whether the one block the
+    // header depends on survived it. Two counts, so a disagreement between the prefilter and the
+    // style engine is visible instead of guessed at.
+    if std::env::var_os("KOBO_DUMP_USED").is_some() {
+        for (index, stats) in prefilter_stats.iter().enumerate() {
+            eprintln!(
+                "PREFILTER sheet={index} media_dropped={} rules_dropped={} kept={}",
+                stats.media_blocks_dropped, stats.rules_dropped, stats.rules_kept
+            );
+            if index < sheets.len() {
+                let text = String::from_utf8_lossy(&sheets[index]);
+                eprintln!(
+                    "PREFILTER sheet={index} has_portlet_rule={} has_calc={}",
+                    text.contains("after-portlet-user-page"),
+                    text.contains("calc(639px)")
+                );
+            }
+        }
+    }
     let budget = SupplyBudget {
         max_linked_sheets: 48,
         max_sheet_bytes: 2 * 1024 * 1024,

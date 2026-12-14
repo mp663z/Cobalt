@@ -28,6 +28,7 @@ fn d(x: Display) -> &'static str {
         Display::InlineBlock => "inline-block",
         Display::ListItem => "list-item",
         Display::Flex => "flex",
+        Display::InlineFlex => "inline-flex",
         Display::Table => "table",
         Display::TableRowGroup => "table-row-group",
         Display::TableRow => "table-row",

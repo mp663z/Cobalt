@@ -41,7 +41,7 @@ impl FontProvider for Face {
 
 fn page(body: &str) -> (StyleTree, Vec<Command>) {
     let html = format!("<!doctype html><style>body{{margin:0}}</style>{body}");
-    let bytes = normalize_for_basic(html.as_bytes());
+    let bytes = normalize_for_basic(html.as_bytes(), 800);
     let styled = kobo_web_document::parse_style_tree_with_inline_sheets_and_selectors(
         &bytes,
         &[],

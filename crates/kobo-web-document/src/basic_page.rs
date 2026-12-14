@@ -1715,23 +1715,26 @@ fn normalize_tables_and_presentational(input: &[u8]) -> (Vec<u8>, usize, usize) 
 /// href-present hyperlink under the caller's FreshNoHistory guarantee,
 /// `:visited` never matches), and `pt` lengths are parsed by the length
 /// parser (1pt = 4/3px in the existing fixed-point contract).
-pub fn normalize_for_basic(input: &[u8]) -> Vec<u8> {
-    normalize_for_basic_stats(input).0
+pub fn normalize_for_basic(input: &[u8], viewport_width_px: u32) -> Vec<u8> {
+    normalize_for_basic_stats(input, viewport_width_px).0
 }
 
 /// [`normalize_for_basic`] with the prefilter counts exposed for the
 /// harness census line.
-pub fn normalize_for_basic_stats(input: &[u8]) -> (Vec<u8>, PrefilterStats) {
-    normalize_for_basic_full(input).0
+pub fn normalize_for_basic_stats(input: &[u8], viewport_width_px: u32) -> (Vec<u8>, PrefilterStats) {
+    normalize_for_basic_full(input, viewport_width_px).0
 }
 
 /// Full intake: normalized html, prefilter counts, the reserved legacy
 /// table-row counter (now zero), and the form-chrome rewrite counter. Image payloads travel with the box tree
 /// now (`BoxTree::images_in_order`); the harness pairs them with the
 /// sentinel rectangles in the raster.
-pub fn normalize_for_basic_full(input: &[u8]) -> ((Vec<u8>, PrefilterStats), usize, usize) {
+pub fn normalize_for_basic_full(
+    input: &[u8],
+    viewport_width_px: u32,
+) -> ((Vec<u8>, PrefilterStats), usize, usize) {
     let (out, table_rows_flexed, form_chrome) = normalize_tables_and_presentational(input);
-    let (filtered, pf) = prefilter_data_sheets_for_basic(&out);
+    let (filtered, pf) = prefilter_data_sheets_for_basic(&out, viewport_width_px);
     ((filtered, pf), table_rows_flexed, form_chrome)
 }
 
@@ -1887,9 +1890,14 @@ fn collect_attr_tokens(span: &[u8], attr: &[u8], set: &mut BTreeSet<Vec<u8>>) {
 /// whose tag/class/id census decides which rules are provably unmatchable. Folds off-canvas drawers and
 /// screen-reader-only text to `display:none` and drops false `@media` blocks, exactly as the data-sheet path does.
 #[must_use]
-pub fn prefilter_linked_sheet_for_basic(html: &[u8], css: &[u8]) -> (Vec<u8>, PrefilterStats) {
+pub fn prefilter_linked_sheet_for_basic(
+    html: &[u8],
+    css: &[u8],
+    viewport_width_px: u32,
+) -> (Vec<u8>, PrefilterStats) {
     let census = census_of(html);
-    let (out, kept, dropped, offcanvas, vishidden, media_dropped) = prefilter_css(css, &census);
+    let (out, kept, dropped, offcanvas, vishidden, media_dropped) =
+        prefilter_css(css, &census, viewport_width_px);
     let stats = PrefilterStats {
         sheets_touched: 1,
         rules_kept: kept,
@@ -1908,7 +1916,7 @@ pub fn prefilter_linked_sheet_for_basic(html: &[u8], css: &[u8]) -> (Vec<u8>, Pr
 /// cannot be extracted cleanly keeps the whole rule. Cuts the pinned
 /// match-work budget's rule list without touching the engine.
 /// BASIC-mode intake approximation; drops are counted.
-pub fn prefilter_data_sheets_for_basic(input: &[u8]) -> (Vec<u8>, PrefilterStats) {
+pub fn prefilter_data_sheets_for_basic(input: &[u8], viewport_width_px: u32) -> (Vec<u8>, PrefilterStats) {
     let census = census_of(input);
     let mut out = Vec::with_capacity(input.len());
     let mut stats = PrefilterStats::default();
@@ -1938,7 +1946,8 @@ pub fn prefilter_data_sheets_for_basic(input: &[u8]) -> (Vec<u8>, PrefilterStats
                 }
                 let payload = &input[j + 1..k];
                 if let Some(css) = b64_decode(payload) {
-                    let (filtered, kept, dropped, off, vh, md) = prefilter_css(&css, &census);
+                    let (filtered, kept, dropped, off, vh, md) =
+                        prefilter_css(&css, &census, viewport_width_px);
                     stats.rules_kept += kept;
                     stats.rules_dropped += dropped;
                     stats.offcanvas_static += off;
@@ -1963,7 +1972,11 @@ pub fn prefilter_data_sheets_for_basic(input: &[u8]) -> (Vec<u8>, PrefilterStats
 /// Filter one stylesheet: drop provably unmatchable plain rules, recurse
 /// into @media/@supports/@layer, copy everything else verbatim
 /// (comments, @keyframes, @font-face, strings all preserved).
-fn prefilter_css(css: &[u8], census: &Census) -> (Vec<u8>, usize, usize, usize, usize, usize) {
+fn prefilter_css(
+    css: &[u8],
+    census: &Census,
+    viewport_width_px: u32,
+) -> (Vec<u8>, usize, usize, usize, usize, usize) {
     let mut out = Vec::with_capacity(css.len());
     let (mut kept, mut dropped, mut offcanvas, mut vishidden, mut media_dropped) =
         (0usize, 0usize, 0usize, 0usize, 0usize);
@@ -2082,31 +2095,33 @@ fn prefilter_css(css: &[u8], census: &Census) -> (Vec<u8>, usize, usize, usize, 
         .iter()
         .any(|p| head_trim.starts_with(p));
         if head_trim.starts_with(b"@media") {
-            match eval_media_query_list(prelude) {
-                Some(false) => {
-                    // The width conditions can never hold at the basic
-                    // viewport: drop the whole block instead of letting
-                    // its rules apply unconditionally.
-                    media_dropped += 1;
-                }
-                Some(true) | None => {
-                    // Holds at the viewport, or not evaluable (unknown
-                    // features, `not`, range syntax): keep the block and
-                    // recurse so inner rules still get filtered.
-                    let (inner, k2, d2, o2, v2, m2) = prefilter_css(block, census);
-                    kept += k2;
-                    dropped += d2;
-                    offcanvas += o2;
-                    vishidden += v2;
-                    media_dropped += m2;
-                    out.extend_from_slice(prelude);
-                    out.push(b'{');
-                    out.extend_from_slice(&inner);
-                    out.push(b'}');
-                }
+            if std::env::var_os("KOBO_DUMP_MEDIA").is_some() {
+                eprintln!(
+                    "MEDIA width={viewport_width_px} drop={} prelude={}",
+                    media_block_can_never_match(prelude, viewport_width_px),
+                    String::from_utf8_lossy(prelude)
+                );
+            }
+            if media_block_can_never_match(prelude, viewport_width_px) {
+                // The style engine's own evaluator says this block can never match at the width we
+                // are about to lay out at: drop it whole instead of letting its rules apply
+                // unconditionally. Any other answer keeps it, so the decision about an undecidable
+                // query stays in one place - the engine that will also see the block.
+                media_dropped += 1;
+            } else {
+                let (inner, k2, d2, o2, v2, m2) = prefilter_css(block, census, viewport_width_px);
+                kept += k2;
+                dropped += d2;
+                offcanvas += o2;
+                vishidden += v2;
+                media_dropped += m2;
+                out.extend_from_slice(prelude);
+                out.push(b'{');
+                out.extend_from_slice(&inner);
+                out.push(b'}');
             }
         } else if head_trim.starts_with(b"@") && recurse {
-            let (inner, k2, d2, o2, v2, m2) = prefilter_css(block, census);
+            let (inner, k2, d2, o2, v2, m2) = prefilter_css(block, census, viewport_width_px);
             kept += k2;
             dropped += d2;
             offcanvas += o2;
@@ -2147,129 +2162,29 @@ fn prefilter_css(css: &[u8], census: &Census) -> (Vec<u8>, usize, usize, usize, 
     (out, kept, dropped, offcanvas, vishidden, media_dropped)
 }
 
-/// Viewport width the basic lane lays out at; @media width
-/// conditions are evaluated against it.
-pub const BASIC_VIEWPORT_WIDTH_PX: u32 = 800;
-
-/// Evaluate a `@media` prelude against the basic viewport. Returns
-/// Some(verdict) only when every query in the list is decidable from
-/// width alone; any unknown feature, `not`, or range syntax yields
-/// None and the caller keeps the block (fail-closed).
-fn eval_media_query_list(prelude: &[u8]) -> Option<bool> {
-    let lower: Vec<u8> = prelude.iter().map(|b| b.to_ascii_lowercase()).collect();
-    let text = String::from_utf8_lossy(&lower);
-    let rest = text.trim_start().strip_prefix("@media")?.trim();
-    let mut saw_query = false;
-    // split on top-level commas
-    let (mut start, mut parens) = (0usize, 0i32);
-    let bytes = rest.as_bytes();
-    let mut verdict = false;
-    for idx in 0..=bytes.len() {
-        let at_end = idx == bytes.len();
-        if !at_end {
-            match bytes[idx] {
-                b'(' => parens += 1,
-                b')' => parens -= 1,
-                _ => {}
-            }
-        }
-        if at_end || (bytes[idx] == b',' && parens == 0) {
-            let q = rest[start..idx].trim();
-            if !q.is_empty() {
-                saw_query = true;
-                match eval_single_media_query(q) {
-                    Some(true) => verdict = true,
-                    Some(false) => {}
-                    None => return None,
-                }
-            }
-            start = idx + 1;
-        }
-    }
-    if saw_query {
-        Some(verdict)
-    } else {
-        None
-    }
-}
-
-fn eval_single_media_query(q: &str) -> Option<bool> {
-    let mut t = q.trim();
-    if t.starts_with("not ") || t.starts_with("not(") {
-        return None;
-    }
-    if let Some(r) = t.strip_prefix("only ") {
-        t = r.trim();
-    }
-    // optional media type followed by `and`, or bare conditions
-    if !t.starts_with('(') {
-        let split = t.find(|c: char| c.is_ascii_whitespace() || c == '(');
-        let (ty, rest) = match split {
-            Some(p) => (t[..p].trim(), t[p..].trim()),
-            None => (t, ""),
-        };
-        match ty {
-            "print" | "speech" => return Some(false),
-            "screen" | "all" | "" => {}
-            _ => return None,
-        }
-        t = rest;
-        if !t.is_empty() {
-            t = t.strip_prefix("and")?.trim();
-        }
-    }
-    let mut saw_cond = false;
-    while !t.is_empty() {
-        if !t.starts_with('(') {
-            return None;
-        }
-        let close = t.find(')')?;
-        let inner = t[1..close].trim();
-        saw_cond = true;
-        match eval_width_condition(inner) {
-            Some(true) => {}
-            Some(false) => return Some(false),
-            None => return None,
-        }
-        t = t[close + 1..].trim();
-        if !t.is_empty() {
-            t = t.strip_prefix("and")?.trim();
-        }
-    }
-    let _ = saw_cond;
-    Some(true)
-}
-
-/// `(min-width: X)` / `(max-width: X)` / `(width: X)` against the basic
-/// viewport. Values in px, or em/rem at 16px. Anything else is
-/// undecidable.
-fn eval_width_condition(inner: &str) -> Option<bool> {
-    let (name, value) = inner.split_once(':')?;
-    let px = parse_media_length_px(value.trim())?;
-    let vp = BASIC_VIEWPORT_WIDTH_PX;
-    match name.trim() {
-        "min-width" => Some(vp >= px),
-        "max-width" => Some(vp <= px),
-        "width" => Some(vp == px),
-        _ => None,
-    }
-}
-
-fn parse_media_length_px(v: &str) -> Option<u32> {
-    let (num, mult) = if let Some(n) = v.strip_suffix("px") {
-        (n, 1.0f64)
-    } else if let Some(n) = v.strip_suffix("rem") {
-        (n, 16.0f64)
-    } else if let Some(n) = v.strip_suffix("em") {
-        (n, 16.0f64)
-    } else {
-        return None;
+/// One answer to "does this `@media` prelude match at this width": the style engine's own
+/// evaluator, called here rather than reimplemented. A second implementation of the same spec
+/// question can only disagree with the first, and a prefilter that guesses differently from the
+/// engine applies or drops whole blocks the engine would have decided the other way.
+fn media_block_can_never_match(prelude: &[u8], viewport_width_px: u32) -> bool {
+    let Ok(text) = std::str::from_utf8(prelude) else {
+        return false;
     };
-    let f: f64 = num.trim().parse().ok()?;
-    if f < 0.0 {
-        return None;
+    let trimmed = text.trim_start();
+    let Some(head) = trimmed.get(..6) else {
+        return false;
+    };
+    if !head.eq_ignore_ascii_case("@media") {
+        return false;
     }
-    Some(f.mul_add(mult, 0.0).round() as u32)
+    let condition = &trimmed[6..];
+    matches!(
+        crate::media_query::evaluate(
+            condition,
+            crate::media_query::MediaContext::new(viewport_width_px)
+        ),
+        crate::style_syntax::MediaFit::Skip
+    )
 }
 
 /// True for the classic screen-reader-only rule: an absolutely
@@ -3210,43 +3125,75 @@ mod hgeom_tests {
 #[cfg(test)]
 mod media_eval_tests {
     use super::*;
+    use crate::style_syntax::MediaFit;
 
-    fn eval(p: &str) -> Option<bool> {
-        eval_media_query_list(p.as_bytes())
+    /// The engine's verdict, the same call the prefilter now makes.
+    fn verdict(p: &str, width: u32) -> Option<bool> {
+        let rest = p.trim_start().get(6..).filter(|_| {
+            p.trim_start()
+                .get(..6)
+                .is_some_and(|h| h.eq_ignore_ascii_case("@media"))
+        })?;
+        match crate::media_query::evaluate(rest, crate::media_query::MediaContext::new(width)) {
+            MediaFit::Screen => Some(true),
+            MediaFit::Skip => Some(false),
+            MediaFit::Unknown => None,
+        }
     }
 
     #[test]
-    fn media_width_verdicts_at_basic_viewport() {
+    fn media_width_verdicts_at_the_supplied_width() {
+        assert_eq!(verdict("@media only screen and (max-width: 700px)", 800), Some(false));
+        assert_eq!(verdict("@media only screen and (max-width: 900px)", 800), Some(true));
+        assert_eq!(verdict("@media screen and (min-width: 45em)", 800), Some(true)); // 720px
+        assert_eq!(verdict("@media screen and (min-width: 60em)", 800), Some(false));
         assert_eq!(
-            eval("@media only screen and (max-width: 700px)"),
-            Some(false)
-        );
-        assert_eq!(
-            eval("@media only screen and (max-width: 900px)"),
+            verdict("@media (min-width: 700px) and (max-width: 900px)", 800),
             Some(true)
         );
-        assert_eq!(eval("@media screen and (min-width: 45em)"), Some(true)); // 720px
-        assert_eq!(eval("@media screen and (min-width: 60em)"), Some(false));
-        assert_eq!(
-            eval("@media (min-width: 700px) and (max-width: 900px)"),
-            Some(true)
+        assert_eq!(verdict("@media print", 800), Some(false));
+        assert_eq!(verdict("@media screen", 800), Some(true));
+        // undecidable stays undecidable: the block is kept, the engine refuses it in one place
+        assert_eq!(verdict("@media print, (max-width: 900px)", 800), None);
+        assert_eq!(verdict("@media (hover: hover)", 800), None);
+        assert_eq!(verdict("@media not screen and (max-width: 700px)", 800), None);
+        assert_eq!(verdict("@media (400px <= width <= 900px)", 800), None);
+        assert_eq!(verdict("@media screen and (orientation: landscape)", 800), None);
+        assert_eq!(verdict("@media (prefers-color-scheme: dark)", 800), None);
+    }
+
+    /// The defect this replaced: the prefilter decided every width condition at a hardcoded 800
+    /// while layout ran at 489, so a narrow-only block was dropped on the device it was written
+    /// for. The same prelude must answer differently at the two widths.
+    #[test]
+    fn a_narrow_only_block_survives_at_the_width_it_targets() {
+        let p = "@media screen and (max-width: calc(639px))";
+        assert_eq!(verdict(p, 489), Some(true));
+        assert_eq!(verdict(p, 800), Some(false));
+
+        let html = b"<div class=\"a\"></div>";
+        let css = b"@media screen and (max-width: calc(639px)) { .a { display: none; } }";
+        let (narrow, stats) = prefilter_linked_sheet_for_basic(html, css, 489);
+        assert!(
+            String::from_utf8_lossy(&narrow).contains("display: none"),
+            "narrow block must survive at 489: {}",
+            String::from_utf8_lossy(&narrow)
         );
-        assert_eq!(eval("@media print"), Some(false));
-        assert_eq!(eval("@media print, (max-width: 900px)"), Some(true));
-        assert_eq!(eval("@media screen"), Some(true));
-        // undecidable cases keep the block
-        assert_eq!(eval("@media (hover: hover)"), None);
-        assert_eq!(eval("@media not screen and (max-width: 700px)"), None);
-        assert_eq!(eval("@media (400px <= width <= 900px)"), None);
-        assert_eq!(eval("@media screen and (orientation: landscape)"), None);
-        assert_eq!(eval("@media (prefers-color-scheme: dark)"), None);
+        assert_eq!(stats.media_blocks_dropped, 0);
+        let (wide, stats) = prefilter_linked_sheet_for_basic(html, css, 800);
+        assert!(
+            !String::from_utf8_lossy(&wide).contains("display: none"),
+            "narrow block must be dropped at 800: {}",
+            String::from_utf8_lossy(&wide)
+        );
+        assert_eq!(stats.media_blocks_dropped, 1);
     }
 
     #[test]
     fn media_prefilter_drops_false_blocks_and_keeps_true_ones() {
         let census = census_of(b"<div class=\"a b\"></div>");
         let css = b"@media only screen and (max-width: 700px) { .a { color: red; } }\n@media (max-width: 900px) { .b { color: blue; } }\n@media (hover: hover) { .a { color: green; } }";
-        let (out, kept, _dropped, _off, _vh, media_dropped) = prefilter_css(css, &census);
+        let (out, kept, _dropped, _off, _vh, media_dropped) = prefilter_css(css, &census, 800);
         let text = String::from_utf8(out).unwrap();
         assert!(!text.contains("color: red"), "false block must go: {text}");
         assert!(text.contains("color: blue"), "true block stays: {text}");
@@ -3276,7 +3223,7 @@ fn selected_option_boolean_presence_is_quote_aware() {
 #[cfg(test)]
 #[test]
 fn normalized_select_uses_boolean_selected_not_first_option() {
-    let ((normalized,_),_,_)=normalize_for_basic_full(b"<label>Size</label><select><option>Small</option><option selected>Large</option></select>");
+    let ((normalized,_),_,_)=normalize_for_basic_full(b"<label>Size</label><select><option>Small</option><option selected>Large</option></select>", 800);
     let text=String::from_utf8(normalized).unwrap();
     assert!(text.contains("Large"),"{text}");
     assert!(!text.contains("Small"),"{text}");

@@ -41,7 +41,7 @@ const PNG_1600X800: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABkAAAA
 
 fn tree(body: &str) -> BoxTree {
     let html = format!("<!doctype html><style>body{{margin:0}}</style>{body}");
-    let bytes = normalize_for_basic(html.as_bytes());
+    let bytes = normalize_for_basic(html.as_bytes(), 800);
     let styled = kobo_web_document::parse_style_tree_with_inline_sheets_and_selectors(
         &bytes,
         &[],
@@ -113,7 +113,7 @@ fn image_box_paints_the_sentinel_fill_for_the_blit_step() {
     let html = format!(
         "<!doctype html><style>body{{margin:0;font-size:16px}}</style><div><img src=\"{PNG_2X4}\" alt=\"A\"></div>"
     );
-    let bytes = normalize_for_basic(html.as_bytes());
+    let bytes = normalize_for_basic(html.as_bytes(), 800);
     let styled = kobo_web_document::parse_style_tree_with_inline_sheets_and_selectors(
         &bytes,
         &[],

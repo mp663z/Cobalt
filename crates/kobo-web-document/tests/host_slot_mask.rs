@@ -38,7 +38,7 @@ fn dark_scheme_link_is_unknown_without_light_profile() {
 fn linked_sheet_prefilter_folds_offcanvas_drawer() {
     let html = b"<html><body><div class=drawer>x</div><p>y</p></body></html>";
     let css = b".drawer{position:fixed;transform:translateX(calc(-100% - 10px))} p{color:red}";
-    let (out, stats) = prefilter_linked_sheet_for_basic(html, css);
+    let (out, stats) = prefilter_linked_sheet_for_basic(html, css, 800);
     assert_eq!(stats.offcanvas_static, 1);
     assert!(String::from_utf8(out).unwrap().contains("display:none"));
 }
@@ -48,9 +48,9 @@ fn prefilter_keeps_rules_for_unquoted_spaced_and_uppercase_attributes() {
     let html = b"<html><body><div class=a1 ID = b2><span CLASS = 'c3 d4'>x</span></div></body></html>";
     for sel in [".a1", "#b2", ".c3", ".d4"] {
         let css = format!("{sel}{{color:red}}");
-        let (_, stats) = prefilter_linked_sheet_for_basic(html, css.as_bytes());
+        let (_, stats) = prefilter_linked_sheet_for_basic(html, css.as_bytes(), 800);
         assert_eq!((sel, stats.rules_dropped), (sel, 0));
     }
-    let (_, stats) = prefilter_linked_sheet_for_basic(html, b".absent{color:red}");
+    let (_, stats) = prefilter_linked_sheet_for_basic(html, b".absent{color:red}", 800);
     assert_eq!(stats.rules_dropped, 1);
 }

@@ -181,6 +181,7 @@ fn page_intake_retains_native_tables_and_stacks_unsupported_spans() {
     use kobo_web_document::basic_page::normalize_for_basic_full;
     let ((bytes, _), _, _) = normalize_for_basic_full(
         br"<!doctype html><table><tr><td rowspan=2>A</td></tr></table><p>After</p>",
+        800,
     );
     assert!(String::from_utf8_lossy(&bytes).contains("<table>"));
     let style = kobo_web_document::parse_basic_style_tree(
@@ -203,6 +204,7 @@ fn page_intake_retains_native_tables_and_stacks_unsupported_spans() {
 fn native_page_table_has_shared_columns_without_model_overrides() {
     let ((bytes, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(
         br"<!doctype html><style>body{margin:0}table{width:200px}td{padding:3px;background:#123456}</style><table><tr><td>A</td><td>BBBBB</td></tr><tr><td>AAAAAA</td><td>B</td></tr></table><p>After</p>",
+        800,
     );
     let style = kobo_web_document::parse_basic_style_tree(
         &bytes,
@@ -978,7 +980,7 @@ fn story_table_nested_in_a_layout_table_keeps_rank_vote_and_title_on_one_row() {
 }
 
 fn normalized_fills_and_glyphs(html: &[u8], width: u32) -> (Vec<kobo_web_document::display_list::Rect>, Vec<i32>) {
-    let ((bytes, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(html);
+    let ((bytes, _), _, _) = kobo_web_document::basic_page::normalize_for_basic_full(html, 800);
     let style = kobo_web_document::parse_basic_style_tree(
         &bytes,
         &[],
@@ -1054,7 +1056,7 @@ fn legacy_table_width_loses_to_author_mobile_rule() {
 #[test]
 fn table_inline_cells_align_top_middle_bottom_inside_row_height() {
     let html=br"<style>body{margin:0}td{height:100px;padding:4px;background:#123456} .t{vertical-align:top}.m{vertical-align:middle}.b{vertical-align:bottom}</style><table><tr><td class=t>A</td><td class=m>B</td><td class=b>C</td></tr></table>";
-    let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html);
+    let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html, 800);
     let style=kobo_web_document::parse_basic_style_tree(&bytes,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
     let (commands,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
     assert!(stats.skips.is_empty(),"{:?}",stats.skips);
@@ -1071,7 +1073,7 @@ fn table_inline_cells_align_top_middle_bottom_inside_row_height() {
 #[test]
 fn baseline_table_cells_keep_honest_alignment_fallback() {
     let html=br"<table><tr><td><div style='position:relative;padding:2px'>A</div></td><td>C</td></tr></table>";
-    let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html);
+    let ((bytes,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(html, 800);
     let style=kobo_web_document::parse_basic_style_tree(&bytes,&[],&Limits::DEFAULT,None,SupplyBudget::CANONICAL,None);
     let (_,stats,_)=paint_basic_page(&BoxTree::from_style(&style),400,500,&Face).unwrap();
     assert_eq!(stats.approximations.get("table-cell-top-align"),Some(&1));

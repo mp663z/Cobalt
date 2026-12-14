@@ -3220,7 +3220,7 @@ fn sphinx_page_callback_cost_probe(){
     let dir=std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tools/cobalt-text-preview/corpus/python-introduction");
     let all:Vec<Vec<u8>>=[0,2,3].into_iter().map(|i|std::fs::read(dir.join(format!("sheet-{i}.css"))).unwrap()).collect();
     let start=std::time::Instant::now();let styled=page_mode::PageMode::build_zoom_with_sheets(source,&all,"Python",&m,100);eprintln!("sphinx styled-build-ms={} painted={}",start.elapsed().as_millis(),styled.is_some());
-    let ((norm,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(source);
+    let ((norm,_),_,_)=kobo_web_document::basic_page::normalize_for_basic_full(source, 800);
     let sheets:Vec<Vec<u8>>=all.iter().map(|b|kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&norm,b).0).collect();
     let width=page_mode::PageMode::css_width(&m,100).unwrap();
     let tree=kobo_web_document::parse_basic_style_tree(&norm,&sheets,&Limits{max_input_bytes:8*1024*1024,..Limits::DEFAULT},Some(kobo_web_document::MediaContext::new(width).unwrap().with_light_scheme()),page_mode::SHEET_BUDGET,None);

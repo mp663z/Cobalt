@@ -14,7 +14,7 @@ fn main() {
         sheets.push(sheet);
         index += 1;
     }
-    let ((bytes, _), _, _) = normalize_for_basic_full(&bytes);
+    let ((bytes, _), _, _) = normalize_for_basic_full(&bytes, 800);
     let media = MediaContext::new(width).unwrap().with_light_scheme();
     let tree = parse_basic_style_tree(
         &bytes,
