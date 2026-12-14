@@ -262,12 +262,13 @@ fn shorthand_defaults_slash_forms_and_data_urls() {
 }
 
 #[test]
-fn shorthand_refuses_multi_layer_gradient_var_and_unmodelled_parts() {
+fn shorthand_refuses_multi_layer_gradient_and_unmodelled_parts() {
+    // Genuinely unmodelled shorthand parts still refuse the page: several layers, a gradient layer
+    // beside a url, fixed attachment, a padding-box origin, and any part the grammar does not know.
     for style in [
         "background:url(a.png),url(b.png)",
         "background:url(a.png),red",
         "background:linear-gradient(red,blue) url(a.png)",
-        "background:var(--x) url(a.png)",
         "background:url(a.png) fixed",
         "background:url(a.png) padding-box",
         "background:url(a.png) red blue",
@@ -278,6 +279,27 @@ fn shorthand_refuses_multi_layer_gradient_var_and_unmodelled_parts() {
         let (_, bad) = shorthand_decor(style);
         assert!(bad, "{style}");
     }
+}
+
+/// Moved out of the list above, deliberately, with its reason. `var(--x)` with no definition and
+/// no fallback is a substitution failure, which CSS Custom Properties Level 1 makes invalid at
+/// computed-value time: the shorthand's longhands take their initial values and the page still
+/// renders. It is the same distinction as the custom-property cycle change: one declaration is
+/// wrong, not the page. The refusal that remains is that nothing from a declaration which did not
+/// resolve may be adopted, so no image is fetched and no colour is painted.
+#[test]
+fn unresolvable_var_in_a_shorthand_is_invalid_at_computed_value_time_not_a_page_refusal() {
+    let (tree, bad) = shorthand_decor("background:var(--x) url(a.png)");
+    assert!(!bad, "one unresolved var must not refuse the page");
+    let tree = tree.unwrap();
+    assert!(
+        tree.bg_urls.is_empty(),
+        "no url from an unresolved declaration: {:?}",
+        tree.bg_urls
+    );
+    let p = node_p(&tree);
+    assert_eq!(p.style.decor.image, 0);
+    assert_eq!(p.style.background_color, None);
 }
 
 fn node_p(tree: &kobo_web_document::style_tree::StyleTree) -> &kobo_web_document::style_tree::StyledNode {

@@ -290,7 +290,9 @@ impl PageView {
         let media = media.with_light_scheme();
         let sheets: Vec<Vec<u8>> = sheets
             .iter()
-            .map(|sheet| kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&bytes, sheet).0)
+            .map(|sheet| {
+                kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&bytes, sheet, css_width).0
+            })
             .collect();
         let tree = parse_basic_style_tree(&bytes, &sheets, &limits, Some(media), crate::page_mode::SHEET_BUDGET, None);
         let mut seen = std::collections::BTreeSet::new();
@@ -363,7 +365,7 @@ impl PageView {
         let sheets: Vec<Vec<u8>> = sheets
             .iter()
             .map(|sheet| {
-                kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&bytes, sheet).0
+                kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&bytes, sheet, css_width).0
             })
             .collect();
         let mut tree = parse_basic_style_tree(&bytes, &sheets, &limits, Some(media), budget, None);
