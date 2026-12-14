@@ -1,4 +1,4 @@
-width=800 height=192 height_clamped=false blocks=7 text_blocks=3 glyph_runs=4 fills=3 output_truncated=false intake_truncated=false
+width=800 height=152 height_clamped=false blocks=6 text_blocks=2 glyph_runs=2 fills=2 output_truncated=false intake_truncated=false
 skips={}
 approximations={"margin-collapse-adjacent": 2}
 images=0
