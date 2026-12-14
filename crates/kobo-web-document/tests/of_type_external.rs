@@ -25,7 +25,7 @@ fn typed_cascade_own_type_not_token_bonus_and_combinators(){
 fn typed_actual_name_scan_exhaustion_truncates_and_base_refuses(){
  let body=format!("<div>{}</div>","<p>x</p>".repeat(160));
  let t=run("p:last-of-type{color:red}",&body);
- assert!(t.truncated,"actual namespace/local bytes + sibling visits exceed4096");
+ assert_eq!(t.status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate, "actual namespace/local bytes + sibling visits exceed4096");
  let html="<!doctype html><style>p:first-of-type{color:red}</style><p>x</p>";
  let t=kobo_web_document::parse_style_tree(html.as_bytes(),&[],&Limits::DEFAULT);
  assert!(t.unsupported);
@@ -51,5 +51,5 @@ fn partial_dom_never_becomes_complete_for_type_relative_negation(){
  let html="<!doctype html><style>p:not(:last-of-type){color:red}</style><div><p>x</p><p>y</p></div>";
  let limits=Limits {max_input_bytes:html.len()-10,..Limits::DEFAULT};
  let t=kobo_web_document::parse_style_tree_with_inline_sheets_and_selectors(html.as_bytes(),&[],&limits,None,SupplyBudget::CANONICAL);
- assert!(t.truncated,"partial intake remains a whole-tree refusal");
+ assert_eq!(t.status(), kobo_web_document::style_diagnostics::RenderStatus::Incomplete, "partial intake remains a whole-tree refusal");
 }

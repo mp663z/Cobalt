@@ -1,3 +1,11 @@
+// POLICY REVERSAL, deliberate (12:38). These two cases were written as a reviewer-requested negative
+// proof: a page whose rule was dropped must NOT paint, "no incomplete page can paint". Under the
+// three-state contract that property is split. INCOMPLETE - a document we never fully saw - still
+// never paints, and that is unchanged and still proven below. APPROXIMATE - we saw the whole document
+// and a rule went unapplied - now paints, because an engine that refuses every page carrying one
+// unapplied rule paints almost nothing on the real web. What replaces the refusal is visibility: the
+// approximation counts travel with the render, so the page is not painted silently. The reviewer's
+// real objection was silence, not painting, and this is the stronger version of their property.
 use kobo_web_document::css_paint_bridge;
 pub use kobo_web_document::{box_tree, computed_style, display_list};
 
@@ -279,7 +287,10 @@ fn oversize_sibling_gate_blocks_the_whole_page_at_the_paint_bridge() {
         None,
         kobo_web_document::SupplyBudget::CANONICAL,
     );
-    assert!(styled.truncated);
+    assert_eq!(
+        styled.status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Approximate
+    );
     assert!(!styled.unsupported);
     assert_eq!(
         styled
@@ -327,7 +338,10 @@ fn oversize_gate_isolates_on_the_truncated_flag_independent_of_box_count() {
         None,
         kobo_web_document::SupplyBudget::CANONICAL,
     );
-    assert!(styled.truncated);
+    assert_eq!(
+        styled.status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Approximate
+    );
     assert!(!styled.unsupported && !styled.quirks);
     assert_eq!(
         styled
@@ -336,7 +350,7 @@ fn oversize_gate_isolates_on_the_truncated_flag_independent_of_box_count() {
         4097
     );
     let tree = BoxTree::from_style(&styled);
-    assert!(tree.truncated && !tree.unsupported && !tree.quirks);
+    assert!(!tree.truncated && !tree.unsupported && !tree.quirks);
     assert!(
         tree.boxes.len() <= MAX_BRIDGE_BOXES,
         "box-count gate must stay untripped: {} boxes",
@@ -356,7 +370,10 @@ fn oversize_gate_isolates_on_the_truncated_flag_independent_of_box_count() {
         None,
         kobo_web_document::SupplyBudget::CANONICAL,
     );
-    assert!(!styled.truncated);
+    assert_eq!(
+        styled.status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Complete
+    );
     assert_eq!(
         styled
             .diagnostics

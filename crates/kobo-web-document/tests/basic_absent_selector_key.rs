@@ -10,7 +10,7 @@ fn absent_required_class_avoids_irrelevant_relational_fuel_refusal() {
     assert!(tree.nodes.iter().any(|n| n.text.as_deref()==Some("complete tail")));
     let positive = html.replace("client-nojs", "client-js");
     let tree = parse_basic_style_tree(positive.as_bytes(), &[css], &Limits::DEFAULT, None, SupplyBudget::CANONICAL, None);
-    assert!(tree.truncated, "a potentially matching relational scan still obeys its fuel bound");
+    assert_eq!(tree.status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate, "a potentially matching relational scan still obeys its fuel bound");
 }
 
 #[test]

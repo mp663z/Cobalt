@@ -1,3 +1,6 @@
+// Generated boxes and declaration budgets are modelling bounds on a document we fully saw, so the
+// page is APPROXIMATE with its counts rather than INCOMPLETE. `truncated` now means only that the
+// input was cut off; these cases used it as their "a bound was hit" signal.
 //! EXPERIMENTAL, UNREVIEWED, opt-in: `::after` generated boxes on the extended-CSS
 //! entry only. Narrow: `content:""`/normal/none, no var(), no rem values; every other
 //! pseudo-element or content value refuses. Not adopted.
