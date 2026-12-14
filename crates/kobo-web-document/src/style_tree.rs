@@ -142,6 +142,9 @@ pub struct StyleTree {
     pub diagnostics: StyleDiagnostics,
     pub nodes: Vec<StyledNode>,
     pub truncated: bool,
+    /// True when the render cannot be trusted. Written only through [`StyleTree::refuse`], which
+    /// can raise it and never clear it: an assignment that overwrote an earlier refusal was how a
+    /// page could become silently supported after something had already gone wrong.
     pub unsupported: bool,
     /// The HTML parser selected full or limited quirks mode.
     pub quirks: bool,
@@ -297,6 +300,13 @@ impl SupplyBudget {
 }
 
 impl StyleTree {
+    /// Mark this page unsupported. The only writer of the flag: it raises and never clears, so a
+    /// later stage cannot erase an earlier refusal. Reasons are recorded separately in
+    /// `diagnostics`, which is why this takes none.
+    pub(crate) fn refuse(&mut self) {
+        self.unsupported = true;
+    }
+
     /// Compute a bounded style arena from the browser's HTML5 tree. This is a
     /// separate path: current reader conversion stays unchanged.
     #[allow(clippy::too_many_lines)] // One bounded tree walk retains parentage and cascade.
@@ -408,7 +418,7 @@ impl StyleTree {
         tree.generated_pseudo_skips = pseudo_skips;
         tree.host_sheets_claimed = (!incomplete).then_some(claimed);
         tree.diagnostics.expanded_declarations = rules.len();
-        tree.unsupported = incomplete;
+        if incomplete { tree.refuse(); }
         let mut stack = vec![(
             DOCUMENT,
             None::<usize>,
@@ -910,7 +920,7 @@ impl StyleTree {
                 if refused {
                     tree.diagnostics.record(RefusalReason::CssDeclaration);
                 }
-                tree.unsupported |= refused;
+                if refused { tree.refuse(); }
                 if declarations.len() + parsed.len() > MAX_DECLARATIONS_PER_ELEMENT {
                     tree.diagnostics.record(RefusalReason::InlineDeclarations);
                     tree.truncated = true;
@@ -1368,7 +1378,7 @@ impl StyleTree {
             if var_refused {
                 if std::env::var_os("KOBO_DUMP_MATCH").is_some() { println!("  !! var_refused on this element"); }
                 tree.diagnostics.record(RefusalReason::ComputedValue);
-                tree.unsupported = true;
+                tree.refuse();
             }
             // (audit runs AFTER var() substitution so var-resolved declarations are the ones inspected.
             // A var resolving to `revert` never reaches here (refused upstream by classify, page unsupported).)
@@ -1427,7 +1437,7 @@ impl StyleTree {
                 };
                 if missing {
                     tree.diagnostics.record(RefusalReason::CssDeclaration);
-                    tree.unsupported = true;
+                    tree.refuse();
                 }
             }
             let rem_refused = normalize_rem(&mut declarations, root_font_px);
@@ -1461,7 +1471,7 @@ impl StyleTree {
             if dump_match { println!("  -> computed display={:?} width={:?} mask_image={} font_size={:?}", style.display, style.width, style.mask_image, style.font_size); }
 
             if style.white_space_pre || style.unicode_bidi != crate::computed_style::UnicodeBidi::Normal {
-                tree.unsupported = true;
+                tree.refuse();
             }
             if parent.is_none() {
                 root_font_px = style.font_size;
@@ -1487,7 +1497,7 @@ impl StyleTree {
             if refused {
                 tree.diagnostics.record(RefusalReason::ComputedValue);
             }
-            tree.unsupported |= refused;
+            if refused { tree.refuse(); }
             // CANDIDATE (FL46, soundness): three presentational HTML attributes change the used style through the UA sheet and were
             // ignored (Chrome oracle private-evidence ul1/at65 w01/w08/w15: the box painted although Chrome hides it, or a child sat at
             // the wrong side). `hidden` (any value but `until-found`, which only sets content-visibility) and `popover` are display:none
@@ -1514,7 +1524,7 @@ impl StyleTree {
                     println!("ATTR_REFUSED tag={} attrs={:?}", name.local, names);
                 }
                 tree.diagnostics.record(RefusalReason::DroppedAttributes);
-                tree.unsupported = true;
+                tree.refuse();
             }
             let index = tree.nodes.len();
             if let Some(sources) = sources.as_deref_mut() {
@@ -1593,7 +1603,7 @@ impl StyleTree {
             let mut before_handle: Option<(usize, Computed)> = None;
             if pseudo_bad {
                 tree.diagnostics.record(RefusalReason::CssDeclaration);
-                tree.unsupported = true;
+                tree.refuse();
             } else {
                 // One shared cascade/push path per family, both bounded by the
                 // ONE aggregate MAX_GENERATED over `pending` (both families).
@@ -1621,7 +1631,7 @@ impl StyleTree {
                         .contains(&crate::computed_style::PADDING_UNREPRESENTABLE);
                     if pseudo_refused {
                         tree.diagnostics.record(RefusalReason::ComputedValue);
-                        tree.unsupported = true;
+                        tree.refuse();
                     }
                     // content normal/none: no box. content "": a box unless display:none.
                     if pstyle.positioned.content == crate::computed_style::Content::Empty
