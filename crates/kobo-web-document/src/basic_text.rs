@@ -300,6 +300,26 @@ mod tests {
         assert!(result.glyphs.iter().filter(|g| g.line == 0).count() == 5, "five glyphs on line one");
     }
 
+    /// `overflow-wrap: normal`: a word wider than the line keeps its glyphs and overflows the line
+    /// box instead of being hard-split. Chrome 160 reference, 40px box, 10px advances: one line,
+    /// 21 glyphs, ink past the box edge.
+    #[test]
+    fn a_word_wider_than_the_line_is_not_split() {
+        let result = place(&[("Incomprehensibilities", false)], 40, false, |_, _| Some(10)).unwrap();
+        assert_eq!(result.count, 1);
+        assert_eq!(result.glyphs.len(), 21);
+        assert!(result.glyphs.iter().all(|g| g.line == 0));
+        assert!(result.glyphs.last().unwrap().x + result.glyphs.last().unwrap().advance > 40);
+    }
+
+    /// The same breaker still breaks between words when a line holds one word and not two.
+    #[test]
+    fn a_line_that_holds_one_word_and_not_two_breaks_at_the_space() {
+        let result = place(&[("Hello There", false)], 60, false, |_, _| Some(10)).unwrap();
+        assert_eq!(result.count, 2);
+        assert!(result.glyphs.iter().filter(|g| g.line == 0).count() == 5, "five glyphs on line one");
+    }
+
     #[test]
     fn zero_advance_marks_do_not_disappear() {
         let result = place(&[("e\u{301}", false)], 2, false, |ch, _| {
