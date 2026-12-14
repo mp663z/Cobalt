@@ -65,18 +65,24 @@ fn t1_fractional_shrink_refused() {
 }
 
 #[test]
-fn t2_percent_child_min_refused() {
-    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;width:200px;background:#eee'><div style='width:300px;background:#9cf'><div style='width:50%;height:20px'></div></div><div style='width:300px;background:#fc9'><div style='height:20px'></div></div></div></body></html>"#), None);
+fn t2_percent_child_min_paints_the_shrunk_item() {
+    // A percentage-width grandchild cannot raise the item's min-content, so both 300px items shrink
+    // to 100 in the 200px row.
+    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;width:200px;background:#eee'><div style='width:300px;background:#9cf'><div style='width:50%;height:20px'></div></div><div style='width:300px;background:#fc9'><div style='height:20px'></div></div></div></body></html>"#), Some(vec![(0, 0, 200, 20, 0xeeeeee), (0, 0, 100, 20, 0x99ccff), (100, 0, 100, 20, 0xffcc99)]));
 }
 
 #[test]
-fn t3_flex_child_min_refused() {
-    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;width:200px;background:#eee'><div style='width:300px;background:#9cf'><div style='display:flex'><div style='width:50px;height:20px'></div></div></div><div style='width:300px;background:#fc9'><div style='height:20px'></div></div></div></body></html>"#), None);
+fn t3_flex_child_min_paints_the_shrunk_item() {
+    // The nested flex child is 50px wide, which fits inside the 100px each item shrinks to, so the
+    // nested row does not force a different width.
+    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;width:200px;background:#eee'><div style='width:300px;background:#9cf'><div style='display:flex'><div style='width:50px;height:20px'></div></div></div><div style='width:300px;background:#fc9'><div style='height:20px'></div></div></div></body></html>"#), Some(vec![(0, 0, 200, 20, 0xeeeeee), (0, 0, 100, 20, 0x99ccff), (100, 0, 100, 20, 0xffcc99)]));
 }
 
 #[test]
-fn t4_auto_margin_child_refused() {
-    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;width:200px;background:#eee'><div style='width:300px;background:#9cf'><div style='margin-left:auto;width:50px;height:20px'></div></div><div style='width:300px;background:#fc9'><div style='height:20px'></div></div></div></body></html>"#), None);
+fn t4_auto_margin_child_paints_the_shrunk_item() {
+    // The auto margin absorbs the item's remaining space; it does not change the 100px the item shrinks
+    // to in the 200px row.
+    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;width:200px;background:#eee'><div style='width:300px;background:#9cf'><div style='margin-left:auto;width:50px;height:20px'></div></div><div style='width:300px;background:#fc9'><div style='height:20px'></div></div></div></body></html>"#), Some(vec![(0, 0, 200, 20, 0xeeeeee), (0, 0, 100, 20, 0x99ccff), (100, 0, 100, 20, 0xffcc99)]));
 }
 
 #[test]

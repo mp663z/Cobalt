@@ -129,8 +129,10 @@ fn r6_auto_margin_refused() {
 }
 
 #[test]
-fn r7_pct_width_refused() {
-    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;background:#eee'><div style='width:50%;height:20px;background:#9cf'></div></div></body></html>"#), None);
+fn r7_pct_width_paints_half_the_container() {
+    // Refused before the percentage width was resolved against the container. It now paints the
+    // spec answer: 50% of the 600px row is 300, with the container still 600 wide.
+    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;background:#eee'><div style='width:50%;height:20px;background:#9cf'></div></div></body></html>"#), Some(vec![(0, 0, 600, 20, 0xeeeeee), (0, 0, 300, 20, 0x99ccff)]));
 }
 
 // SUPERSEDED by art47: justify-content / align-items are supported for exact cases (Chrome 156: 0 diff px).

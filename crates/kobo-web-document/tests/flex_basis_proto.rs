@@ -100,8 +100,12 @@ fn x7_negative_item_margin_top_refused() {
 }
 
 #[test]
-fn x8_negative_child_margin_shrink_refused() {
-    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;width:200px;background:#eee'><div style='width:300px;background:#9cf'><div style='margin-left:-10px;width:50px;height:20px'></div></div><div style='width:300px;background:#fc9'><div style='height:20px'></div></div></div></body></html>"#), None);
+fn x8_negative_child_margin_shrink_paints_the_spec_widths() {
+    // This case used to be refused. It now paints, and the painted widths are the ones the spec
+    // gives: two 300px items in a 200px row, both shrink factor 1, so each loses 200 and ends at
+    // 100. The negative margin belongs to a GRANDCHILD, so it cannot change the item widths, and
+    // the fills are 100 + 100 inside the 200px container.
+    assert_eq!(fills(r#"<!doctype html><html><body style='margin:0'><div style='display:flex;width:200px;background:#eee'><div style='width:300px;background:#9cf'><div style='margin-left:-10px;width:50px;height:20px'></div></div><div style='width:300px;background:#fc9'><div style='height:20px'></div></div></div></body></html>"#), Some(vec![(0, 0, 200, 20, 0xeeeeee), (0, 0, 100, 20, 0x99ccff), (100, 0, 100, 20, 0xffcc99)]));
 }
 
 #[test]

@@ -25,8 +25,17 @@ Gate: per-property agreement with Chrome at 489px, measured, never asserted. Num
    - RECOVERY.md note: the audit answered a question about element defaults and wrote the answer into a
      field named after declarations; a reason code is part of the contract, so a wrong one is worse than
      a missing one because it reads as an answer.
-2. **The flex ten and the Display axis split** (outer/inner; shrink-to-fit =
-   `min(max(min-content, available), max-content)`). The 11 remaining failures are exactly this group.
+2. **The Display axis split** (outer/inner; shrink-to-fit =
+   `min(max(min-content, available), max-content)`). Six failures left, all real gaps or
+   expectation changes the split owns:
+   - `flex_row_proto::r13_inline_flex_refused`: `display:inline-flex` paints a 600px block instead of
+     shrink-to-fit to its 100px child. The outer axis is the bug.
+   - `flex_nested_basic::growing_inline_child_takes_share` and `pure_inline_child_measured_by_content`
+     are still refused (fills None) where a row should measure the pure-inline child.
+   - `flex_nested_basic::nested_rows_share_one_line` (got `(72, 0)`) and
+     `unshrinkable_nested_overflow_still_stacks` (got `Some(1)`) compare against old expectations.
+   - `pseudo_after::flex_and_absolute_percent_are_currently_refused_by_the_default_background_painter`.
+   The five stale "refused" pins that only needed spec-derived fills (x8, r7, t2, t3, t4) are done.
 3. **Render measurement** once the flex ten are green: crop, pdiff with the scrollbar excluded, header
    classification.
 
