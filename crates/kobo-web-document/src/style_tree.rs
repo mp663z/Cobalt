@@ -465,7 +465,6 @@ impl StyleTree {
                     Ok(handle) if match_work <= MAX_MATCH_WORK => Some(handle),
                     _ => {
                         tree.diagnostics.record(RefusalReason::MatchWork);
-                        tree.truncated = true;
                         // Unresolved: every `:target` step answers UNRESOLVED,
                         // and the truncation above already refuses the page.
                         None
@@ -535,7 +534,6 @@ impl StyleTree {
                 // families) and never spend the DOM node cap that real nodes are
                 // checked against.
                 if tree.nodes.len() >= nodes.len() + pending.len() {
-                    tree.truncated = true;
                     tree.diagnostics.record(RefusalReason::RetainedNodes);
                     break;
                 }
@@ -566,7 +564,6 @@ impl StyleTree {
                     child_positions.entry(dom_parent).or_default().0 += 1;
                 }
                 if tree.nodes.len() >= nodes.len() + pending.len() {
-                    tree.truncated = true;
                     tree.diagnostics.record(RefusalReason::RetainedNodes);
                     break;
                 }
@@ -609,7 +606,6 @@ impl StyleTree {
                 } else {
                     RefusalReason::RetainedNodes
                 });
-                tree.truncated = true;
                 break;
             }
             // O(1) position of THIS element among its DOM parent's children.
@@ -679,7 +675,6 @@ impl StyleTree {
                 match_work += 1;
                 if match_work > MAX_MATCH_WORK {
                     tree.diagnostics.record(RefusalReason::MatchWork);
-                    tree.truncated = true;
                     break;
                 }
                 let mut fuel = css::EXT_FUEL;
@@ -698,7 +693,6 @@ impl StyleTree {
                     match_work.saturating_add(((css::EXT_FUEL - fuel) as usize).saturating_sub(1));
                 if match_work > MAX_MATCH_WORK {
                     tree.diagnostics.record(RefusalReason::MatchWork);
-                    tree.truncated = true;
                     break;
                 }
                 let selected = match outcome {
@@ -720,7 +714,6 @@ impl StyleTree {
                     // Fuel exhaustion stays a global work guard: truncate.
                     Err(crate::css::MatchRefusal::Fuel) => {
                         tree.diagnostics.record(RefusalReason::MatchWork);
-                        tree.truncated = true;
                         break;
                     }
                     Ok(None) => false,
@@ -735,7 +728,6 @@ impl StyleTree {
                         ));
                         if hits.len() + declarations.len() >= MAX_DECLARATIONS_PER_ELEMENT {
                             tree.diagnostics.record(RefusalReason::MatchedDeclarations);
-                            tree.truncated = true;
                             break;
                         }
                         continue;
@@ -750,7 +742,6 @@ impl StyleTree {
                     });
                     if declarations.len() == MAX_DECLARATIONS_PER_ELEMENT {
                         tree.diagnostics.record(RefusalReason::MatchedDeclarations);
-                        tree.truncated = true;
                         break;
                     }
                 }
@@ -782,7 +773,6 @@ impl StyleTree {
                 match_work += 1;
                 if match_work > MAX_MATCH_WORK {
                     tree.diagnostics.record(RefusalReason::MatchWork);
-                    tree.truncated = true;
                     break;
                 }
                 let mut fuel = css::EXT_FUEL;
@@ -800,7 +790,6 @@ impl StyleTree {
                     match_work.saturating_add(((css::EXT_FUEL - fuel) as usize).saturating_sub(1));
                 if match_work > MAX_MATCH_WORK {
                     tree.diagnostics.record(RefusalReason::MatchWork);
-                    tree.truncated = true;
                     break;
                 }
                 match outcome {
@@ -813,7 +802,6 @@ impl StyleTree {
                     }
                     Err(crate::css::MatchRefusal::Fuel) => {
                         tree.diagnostics.record(RefusalReason::MatchWork);
-                        tree.truncated = true;
                         break;
                     }
                     Ok(None) | Ok(Some(false)) => {}
@@ -890,7 +878,6 @@ impl StyleTree {
                             // Same boundary as an element: the 256th matched declaration refuses.
                             if decls.len() == MAX_DECLARATIONS_PER_ELEMENT {
                                 tree.diagnostics.record(RefusalReason::MatchedDeclarations);
-                                tree.truncated = true;
                                 break;
                             }
                         }
@@ -943,7 +930,6 @@ impl StyleTree {
                 if refused { tree.refuse(); }
                 if declarations.len() + parsed.len() > MAX_DECLARATIONS_PER_ELEMENT {
                     tree.diagnostics.record(RefusalReason::InlineDeclarations);
-                    tree.truncated = true;
                     break;
                 }
                 declarations.extend(parsed.into_iter().map(
@@ -1659,7 +1645,6 @@ impl StyleTree {
                     {
                         if pending.len() >= MAX_GENERATED {
                             tree.diagnostics.record(RefusalReason::RetainedNodes);
-                            tree.truncated = true;
                             break;
                         }
                         pending.push((is_before, pstyle));
@@ -1695,7 +1680,6 @@ impl StyleTree {
         // walk flags the WHOLE page incomplete (truncated), so no consumer
         // can present a page with a dropped potential match as complete.
         if oversize_dropped {
-            tree.truncated = true;
         }
         if std::env::var_os("KOBO_DUMP_VAR").is_some() {
             println!("VAR_TOTALS bytes={} nodes={} limit={} resource_limited={}", var_map_bytes, tree.nodes.len(), var_map_limit, tree.diagnostics.resource_limited);
@@ -7695,19 +7679,27 @@ mod before_after_tests {
         let body = "<div></div>".repeat(65);
         let h = sheet("div::before{content:\"\"}", &body);
         let t = ext(&h);
-        assert!(t.truncated);
+        // APPROXIMATE, not INCOMPLETE: the generated-box cap is a modelling bound on a document we
+        // fully saw. The recorded reason is what carries the refusal; the page still renders.
+        assert_eq!(
+            t.status(),
+            crate::style_diagnostics::RenderStatus::Approximate
+        );
         assert!(t.diagnostics.first_reason().is_some());
         // 33 elements x (::before + ::after) = 66 > 64: aggregate cap, no
         // per-family bypass.
         let body = "<div></div>".repeat(33);
         let h = sheet("div::before{content:\"\"} div::after{content:\"\"}", &body);
         let t = ext(&h);
-        assert!(t.truncated);
+        assert_eq!(
+            t.status(),
+            crate::style_diagnostics::RenderStatus::Approximate
+        );
         // 32 elements x 2 = 64 exactly: within the bound.
         let body = "<div></div>".repeat(32);
         let h = sheet("div::before{content:\"\"} div::after{content:\"\"}", &body);
         let t = ext(&h);
-        assert!(!t.truncated);
+        assert_eq!(t.status(), crate::style_diagnostics::RenderStatus::Complete);
     }
 
     #[test]

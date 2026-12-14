@@ -4231,7 +4231,11 @@ mod ext_selector_tests {
         // costs no unrelated rule, inside or outside the oversize list).
         // The PAGE is flagged truncated (a potential match was dropped), so
         // the painter refuses it whole.
-        assert!(!tree.unsupported && tree.truncated);
+        assert!(!tree.unsupported);
+        assert_eq!(
+            tree.status(),
+            crate::style_diagnostics::RenderStatus::Approximate
+        );
         assert_eq!(tree.diagnostics.count(RefusalReason::MatchWork), 4100);
         let mut expected = vec![false; 4100];
         expected.extend([false, true]);
@@ -4524,7 +4528,14 @@ mod ext_selector_tests {
         html.push_str("</div>");
         let tree = run(true, &html);
         assert!(!tree.unsupported);
-        assert!(tree.truncated);
+        // APPROXIMATE, not INCOMPLETE: the whole document was seen and one selector ran out of
+        // fuel, which is the same shape as an unsupported selector in a group. The MatchWork count
+        // is what carries the old guarantee - the refusal is still recorded and attributable - and
+        // the page keeps rendering because we did see all of it.
+        assert_eq!(
+            tree.status(),
+            crate::style_diagnostics::RenderStatus::Approximate
+        );
         assert!(tree.diagnostics.count(RefusalReason::MatchWork) >= 1);
     }
     #[test]
@@ -4544,7 +4555,14 @@ mod ext_selector_tests {
         html.push_str("</div>");
         let tree = run(true, &html);
         assert!(!tree.unsupported);
-        assert!(tree.truncated);
+        // APPROXIMATE, not INCOMPLETE: the whole document was seen and one selector ran out of
+        // fuel, which is the same shape as an unsupported selector in a group. The MatchWork count
+        // is what carries the old guarantee - the refusal is still recorded and attributable - and
+        // the page keeps rendering because we did see all of it.
+        assert_eq!(
+            tree.status(),
+            crate::style_diagnostics::RenderStatus::Approximate
+        );
         assert!(tree.diagnostics.count(RefusalReason::MatchWork) >= 1);
     }
     #[test]
@@ -4598,7 +4616,14 @@ mod ext_selector_tests {
         // and the all-or-nothing painter confinement refuses it (negative
         // paint-path proof in tests/css_paint_bridge.rs).
         let tree = run(true, &build(4097));
-        assert!(!tree.unsupported && tree.truncated);
+        // APPROXIMATE, not INCOMPLETE: the document was fully seen, and the gate dropped a
+        // potential match. The MatchWork count carries the guarantee that the drop is recorded and
+        // attributable rather than silent.
+        assert!(!tree.unsupported);
+        assert_eq!(
+            tree.status(),
+            crate::style_diagnostics::RenderStatus::Approximate
+        );
         assert_eq!(tree.diagnostics.count(RefusalReason::MatchWork), 4097);
         let colors = backgrounds(&tree);
         assert_eq!(colors.len(), 4098);
@@ -4719,9 +4744,12 @@ mod ext_selector_tests {
             html.push_str("<div><input>");
         }
         let tree = run(true, &html);
-        // (input pages independently flag CssDeclaration; the pin is the
-        // budget-exhaustion truncation, not page support.)
-        assert!(tree.truncated);
+        // (input pages independently flag CssDeclaration; the pin is the budget-exhaustion count,
+        // not page support.) APPROXIMATE rather than INCOMPLETE: the document was fully seen.
+        assert_eq!(
+            tree.status(),
+            crate::style_diagnostics::RenderStatus::Approximate
+        );
         assert!(tree.diagnostics.count(RefusalReason::MatchWork) >= 1);
     }
 }

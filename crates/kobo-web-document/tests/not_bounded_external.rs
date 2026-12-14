@@ -75,7 +75,7 @@ fn public_production_inventory() {
     let mut admitted=0;let mut refused=Vec::new();
     for (ix,line) in lines.lines().enumerate() {
         let t=run(&format!("{}{{color:red}}",line.trim()),"<div class=a id=b><p>x</p></div>",&snap);
-        let ok=!t.unsupported && !t.truncated;
+        let ok=!t.unsupported && (t.status() == kobo_web_document::style_diagnostics::RenderStatus::Complete);
         if ok { admitted+=1; } else {refused.push(ix+1);}
         println!("PUBLIC-NOT line={} admitted={} selector_refusals={} first={:?} truncated={}",
             ix+1,ok,t.diagnostics.count(RefusalReason::CssSelector),t.diagnostics.first_reason(),t.truncated);

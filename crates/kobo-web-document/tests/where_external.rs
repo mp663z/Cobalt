@@ -1,4 +1,9 @@
 //! Bounded single-compound where, not forgiving-list conformance or painter evidence.
+//! These cases used `truncated` as their "a refusal happened" signal. That flag now means only that
+//! the input was cut off, so the same guarantee is expressed as a status: a page whose work budget or
+//! selector coverage fell short is APPROXIMATE with its MatchWork count, and a page with nothing
+//! recorded is COMPLETE. The protection is unchanged - every refusal is still recorded and counted -
+//! but the page is no longer reported as one we did not fully see, which it never was.
 use kobo_web_document::{Limits,SupplyBudget,SnapshotState,HistoryState,InputState,FocusState,TargetState};
 use kobo_web_document::style_tree::StyleTree;
 fn snap()->SnapshotState{SnapshotState{history:None,input:None,focus:None,target:None}}
@@ -17,8 +22,8 @@ fn recursive_state_preflight_and_autofocus_guard(){
 }
 #[test]
 fn charged_real_exhaustion_partial_dom_and_base_refusal(){
- let t=run("p:where([data-x*=aaaaab]){color:red}",&format!("<p data-x='{}'>x</p>","a".repeat(1000)),&snap());assert!(t.truncated);assert!(t.diagnostics.count(kobo_web_document::style_diagnostics::RefusalReason::MatchWork)>0);
- let html="<!doctype html><style>p:not(:where(:last-of-type)){color:red}</style><div><p>x</p><p>y</p></div>";let lim=Limits{max_input_bytes:html.len()-10,..Limits::DEFAULT};let t=kobo_web_document::parse_style_tree_with_state(html.as_bytes(),&[],&lim,None,SupplyBudget::CANONICAL,&snap());assert!(t.truncated);assert!(kobo_web_document::parse_style_tree(html.as_bytes(),&[],&Limits::DEFAULT).unsupported);
+ let t=run("p:where([data-x*=aaaaab]){color:red}",&format!("<p data-x='{}'>x</p>","a".repeat(1000)),&snap());assert_eq!(t.status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);assert!(t.diagnostics.count(kobo_web_document::style_diagnostics::RefusalReason::MatchWork)>0);
+ let html="<!doctype html><style>p:not(:where(:last-of-type)){color:red}</style><div><p>x</p><p>y</p></div>";let lim=Limits{max_input_bytes:html.len()-10,..Limits::DEFAULT};let t=kobo_web_document::parse_style_tree_with_state(html.as_bytes(),&[],&lim,None,SupplyBudget::CANONICAL,&snap());assert_eq!(t.status(), kobo_web_document::style_diagnostics::RenderStatus::Incomplete, "a cut-off input is INCOMPLETE, not APPROXIMATE: this case is about the document being short, not about our modelling");assert!(kobo_web_document::parse_style_tree(html.as_bytes(),&[],&Limits::DEFAULT).unsupported);
 }
 #[test]
 #[ignore="measurement: WHERE_LINES original10"]

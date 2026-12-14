@@ -901,7 +901,10 @@ fn parse_style_tree_in(
         tree.unsupported = true;
     }
     tree.diagnostics.prepend(&diagnostics);
-    tree.truncated |= input_truncated || dropped;
+    // `truncated` means one thing now: the input was cut off. A dropped attribute or text is a
+    // modelling shortfall on a document we did see, and its own reason carries that.
+    let _ = dropped;
+    tree.truncated |= input_truncated;
     tree.quirks = quirks != html5ever::interface::QuirksMode::NoQuirks;
     // Reader mode can show legacy Windows-1252 text and a cut UTF-8 tail,
     // but the visual path cannot claim exact CSS selectors/values after an
