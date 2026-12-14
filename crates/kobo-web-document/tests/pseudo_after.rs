@@ -388,7 +388,12 @@ fn generated_boxes_do_not_trip_the_dom_node_cap() {
     // The bound still holds: more generated boxes than the fixed cap truncates.
     let many: String = (0..70).map(|_| "<div class=p></div>").collect();
     let big = ext(GOV, &many);
-    assert!(big.truncated);
+    // A generated-box bound is a modelling limit on a document we fully saw: APPROXIMATE with its
+    // count, not INCOMPLETE.
+    assert_eq!(
+        big.status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Approximate
+    );
 }
 
 /// Review counterexamples (E2 REVIEW FAIL c728c185), kept as durable regressions.
@@ -436,7 +441,11 @@ fn review_counterexamples_replaced_rem_and_ordinary_painters() {
     }
     // 5. declaration bound: a pseudo rule set above the element bound fails closed.
     let many: String = (0..300).map(|_| ".p::after{content:\"\";display:block;clear:both;width:1px}").collect();
-    assert!(ext(&many, BODY).truncated || ext(&many, BODY).unsupported);
+    // A bound being hit is APPROXIMATE, not a cut-off input.
+    assert_ne!(
+        ext(&many, BODY).status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Complete
+    );
 }
 
 /// Scoped proof for the NEW admitted behavior: rem on the pseudo box resolves through the
@@ -469,8 +478,14 @@ fn pseudo_budget_contracts_match_the_element_path() {
         let el = ext(&format!(".m{{{}}}", decl(n)), BODY);
         let ps = ext(&format!(".p::after{{content:\"\";display:block;clear:both;{}}}", decl(n - 3)), BODY);
         // pseudo carries content+display+clear (3) plus n-3 = n declarations.
-        assert_eq!(el.truncated, ps.truncated, "boundary n={n}");
-        assert_eq!(n == 256, el.truncated, "n={n}");
+        // The declaration cap is a modelling bound, so the observable is the status rather than
+        // the truncated flag, which now means only that the input was cut off.
+        assert_eq!(el.status(), ps.status(), "boundary n={n}");
+        assert_eq!(
+            n == 256,
+            el.status() == kobo_web_document::style_diagnostics::RenderStatus::Approximate,
+            "n={n}"
+        );
     }
     // Match work is charged per expanded declaration-rule per element, identically for a
     // pseudo declaration and an ordinary one (3 declarations: same increment, no double charge).
