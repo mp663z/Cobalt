@@ -816,7 +816,21 @@ fn parse_style_tree_in(
     let dropped_text_flag = sink.dropped_text.get();
     let merged_dropped = sink.merged_attributes_dropped.get();
     let quirks = sink.quirks_mode.get();
+    if std::env::var_os("KOBO_DUMP_VAR").is_some() {
+        let log = dom::measure::LOG.lock().unwrap();
+        println!("ATTR_LOG len={} first={:?}", log.len(), log.iter().take(8).collect::<Vec<_>>());
+        println!("ATTR_COUNTS dropped={} merged={} inert={}", sink.dropped_attributes.get(), sink.merged_attributes_dropped.get(), sink.inert_drops.get());
+    }
+    let retained_attr_bytes = sink.retained_attr_bytes.get();
     let nodes = sink.into_nodes();
+    // Document-level attribute BYTES, scaled per node like the custom-property budget. Evaluated
+    // here because the node count is only final after parsing.
+    let attr_byte_allowance = dom::ATTR_BYTES_BASE
+        .saturating_add(dom::ATTR_BYTES_PER_NODE.saturating_mul(nodes.len()));
+    if retained_attr_bytes > attr_byte_allowance {
+        diagnostics.record(style_diagnostics::RefusalReason::DroppedAttributes);
+        diagnostics.dropped_attributes = diagnostics.dropped_attributes.saturating_add(1);
+    }
     // Page view only: losing an over-long `data-*` value is inert when no
     // supplied sheet or inline <style> mentions that attribute name (nothing
     // in the style/layout pipeline reads data-* values). Every other

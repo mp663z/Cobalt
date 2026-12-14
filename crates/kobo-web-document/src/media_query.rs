@@ -99,7 +99,24 @@ fn evaluate_features(prelude: &str, media: MediaContext) -> Option<bool> {
         if features > MAX_FEATURES {
             return None;
         }
-        let close = rest.find(')')?;
+        // The matching close paren, not the first one: a feature value may itself contain
+        // parentheses (`calc(639px)`), and stopping at the inner `)` truncated the value.
+        let mut depth = 0_usize;
+        let mut close = None;
+        for (at, ch) in rest.char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => {
+                    depth = depth.saturating_sub(1);
+                    if depth == 0 {
+                        close = Some(at);
+                        break;
+                    }
+                }
+                _ => {}
+            }
+        }
+        let close = close?;
         truth &= feature(&rest[1..close], media)?;
         let tail = rest[close + 1..].trim_start();
         if tail.is_empty() {
@@ -125,12 +142,18 @@ fn strip_keyword<'a>(text: &'a str, word: &str) -> Option<&'a str> {
 }
 
 fn feature(inner: &str, media: MediaContext) -> Option<bool> {
-    if inner.contains(['(', ')']) {
-        return None;
-    }
     let (name, value) = inner.split_once(':')?;
     let name = name.trim_matches(|c: char| c.is_ascii_whitespace());
     let value = value.trim_matches(|c: char| c.is_ascii_whitespace());
+    // `calc(<length>)` is the one function form handled: unwrap it here, then the paren guard
+    // below refuses every other function form as before.
+    let value = value
+        .strip_prefix("calc(")
+        .and_then(|v| v.strip_suffix(')'))
+        .map_or(value, |v| v.trim_matches(|c: char| c.is_ascii_whitespace()));
+    if value.contains(['(', ')']) {
+        return None;
+    }
     if name.eq_ignore_ascii_case("prefers-color-scheme") {
         if !media.light_scheme {
             return None;
@@ -150,6 +173,13 @@ fn feature(inner: &str, media: MediaContext) -> Option<bool> {
     } else {
         return None;
     };
+    // `max-width: calc(639px)` is a plain length wrapped in calc; unwrap it. An inner expression
+    // with an operator still fails the number+unit parse below and refuses, which is the safe
+    // answer - a mis-evaluated media query silently drops or applies a whole block.
+    let value = value
+        .strip_prefix("calc(")
+        .and_then(|v| v.strip_suffix(')'))
+        .map_or(value, |v| v.trim_matches(|c: char| c.is_ascii_whitespace()));
     let unit_at = value.find(|c: char| !(c.is_ascii_digit() || c == '.'))?;
     let (number, unit) = value.split_at(unit_at);
     let per_unit = if unit.eq_ignore_ascii_case("px") {
@@ -298,5 +328,26 @@ mod tests {
         assert_eq!(evaluate("print", None), MediaFit::Skip);
         assert_eq!(evaluate("", None), MediaFit::Screen);
         assert_eq!(evaluate("tv", None), MediaFit::Unknown);
+    }
+}
+
+#[cfg(test)]
+mod calc_prelude_tests {
+    use super::*;
+
+    #[test]
+    fn calc_wrapped_max_width_evaluates_at_the_breakpoint() {
+        let media = MediaContext::new(489).expect("media").with_light_scheme();
+        for prelude in [
+            "screen and (max-width: 639px)",
+            "screen and (max-width: calc(639px))",
+            "(max-width: calc(639px))",
+        ] {
+            let fit = evaluate(prelude, Some(media));
+            eprintln!("PRELUDE {prelude} -> {fit:?}");
+            assert!(matches!(fit, MediaFit::Screen), "{prelude} must be true at 489, got {fit:?}");
+        }
+        let wide = MediaContext::new(1024).expect("media").with_light_scheme();
+        assert!(matches!(evaluate("screen and (max-width: calc(639px))", Some(wide)), MediaFit::Skip), "must not match at 1024");
     }
 }

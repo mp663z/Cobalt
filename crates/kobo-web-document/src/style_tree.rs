@@ -80,7 +80,15 @@ const MAX_MATCH_WORK: usize = 4_000_000;
 /// The legacy value (1,0,0) tied with `#id` rules and lost on source order.
 const INLINE_SPECIFICITY: (u16, u16, u16) = (u16::MAX, u16::MAX, u16::MAX);
 /// Tree-wide budgets for custom property work.
-const MAX_VAR_MAP_BYTES_TOTAL: usize = 16 * 1024 * 1024;
+/// Base allowance for cumulative custom-property map accounting.
+const VAR_MAP_BYTES_BASE: usize = 8 * 1024 * 1024;
+/// Allowance per styled node. Measured 2026-12-14 on the pinned Wikipedia page at 489:
+/// 40,560,958 bytes over 19,443 nodes = 2,086 B/node (peak RSS 28.3 MB), and on a heavier
+/// article 58,376,206 bytes over 20,073 nodes = 2,908 B/node (peak RSS 34.5 MB). 4,096 B/node
+/// leaves 1.4x to 2.0x headroom over real pages while staying proportional to the document.
+const VAR_MAP_BYTES_PER_NODE: usize = 4096;
+/// Above this multiple of the scaled allowance the guard still refuses: a runaway is not a page.
+const VAR_MAP_BYTES_HARD_MULTIPLE: usize = 4;
 const MAX_SUBSTITUTED_BYTES_PER_ELEMENT: usize = 64 * 1024;
 
 /// Replaced-content facts captured from an `img` element's attributes.
@@ -120,6 +128,10 @@ pub struct StyledNode {
     pub image: Option<ImageFacts>,
     /// HTML cell spans; defaults to (1, 1). Retained for table layout.
     pub table_span: (u32, u32),
+    /// Separated-border spacing in CSS pixels for a `table` element: the HTML default is 2 and a
+    /// presentational `cellspacing` attribute (as Hacker News and most legacy tables set) is
+    /// honoured up to a bounded 32px. Other elements keep 2 and nothing reads them.
+    pub table_cell_spacing: u32,
     /// Text content for a retained #text node.
     pub text: Option<String>,
     pub style: Computed,
@@ -193,7 +205,7 @@ fn block_entries(
 ) -> (Vec<Entry>, bool) {
     let stripped = css::strip_comments(body);
     if !stripped.contains("--") && !custom_props::has_var(&stripped) {
-        let (typed, unknown) = properties_with(body, text_deco, family_bind, em_font, fam);
+        let (typed, unknown) = properties_with(body, text_deco, family_bind, em_font, 16, fam);
         return (
             typed
                 .into_iter()
@@ -256,7 +268,7 @@ fn block_entries(
             ));
         } else {
             let one = format!("{name}:{raw}");
-            let (typed, bad) = properties_with(&one, text_deco, family_bind, em_font, fam);
+            let (typed, bad) = properties_with(&one, text_deco, family_bind, em_font, 16, fam);
             unknown |= bad;
             entries.extend(typed.into_iter().map(|(p, v, i)| Entry::Typed(p, v, i)));
         }
@@ -456,6 +468,8 @@ impl StyleTree {
         };
         let mut candidates: Vec<u32> = Vec::new();
         let mut var_map_bytes = 0_usize;
+        let var_map_limit =
+            VAR_MAP_BYTES_BASE.saturating_add(VAR_MAP_BYTES_PER_NODE.saturating_mul(nodes.len()));
         let mut root_font_px: u32 = 16;
         // EXTENDED-CSS generated boxes (`::before`/`::after`). ONE pending list
         // for both families, sharing one GENERATED sentinel space and one
@@ -508,6 +522,7 @@ impl StyleTree {
                     href: None,
                     image: None,
                     table_span: (1, 1),
+                    table_cell_spacing: 2,
                     text: None,
                     style,
                 });
@@ -538,6 +553,7 @@ impl StyleTree {
                     href: None,
                     image: None,
                     table_span: (1, 1),
+                    table_cell_spacing: 2,
                     text: Some(text.clone()),
                     style: inherited,
                 });
@@ -1228,20 +1244,40 @@ impl StyleTree {
                         Ok(def) => {
                             local.insert((*name).to_owned(), def);
                         }
-                        Err(_) => var_refused = true,
+                        Err(_) => { if std::env::var_os("KOBO_DUMP_VAR").is_some() { println!("VARREF CLASSIFY name={} value={}", name, value); } var_refused = true; },
                     }
+                }
+                if std::env::var_os("KOBO_DUMP_MATCH").is_some()
+                    && matches!(&nodes[handle].data, Data::Element { name, .. } if AsRef::<str>::as_ref(&name.local) == "span")
+                    && css::attribute(nodes, handle, "class").unwrap_or("").contains("vector-icon")
+                {
+                    println!("  custom_local={:?}", local);
+                    println!("  inherited_medium={:?}", inherited_vars.get("--font-size-medium"));
                 }
                 if !var_refused {
                     match custom_props::compute_map(&inherited_vars, &local) {
                         Ok(map) => {
                             var_map_bytes =
                                 var_map_bytes.saturating_add(custom_props::map_bytes(&map));
-                            if var_map_bytes > MAX_VAR_MAP_BYTES_TOTAL {
-                                var_refused = true;
+                            if var_map_bytes > var_map_limit {
+                                // Resource bound, NOT a correctness verdict: flag it and keep the
+                                // page measurable. Only a runaway past the hard multiple refuses.
+                                tree.diagnostics.resource_limited = true;
+                                if var_map_bytes
+                                    > var_map_limit.saturating_mul(VAR_MAP_BYTES_HARD_MULTIPLE)
+                                {
+                                    var_refused = true;
+                                }
                             }
                             vars_now = Rc::new(map);
+                            if std::env::var_os("KOBO_DUMP_VAR").is_some() {
+                                if let Some(v) = vars_now.get("--font-size-medium") {
+                                    let tag = match &nodes[handle].data { Data::Element { name, .. } => name.local.to_string(), _ => String::new() };
+                                    println!("PROP_SET tag={} class={:?} medium={}", tag, css::attribute(nodes, handle, "class").unwrap_or(""), v);
+                                }
+                            }
                         }
-                        Err(_) => var_refused = true,
+                        Err(_) => { if std::env::var_os("KOBO_DUMP_VAR").is_some() { println!("VARREF COMPUTE_MAP handle={}", handle); } var_refused = true; },
                     }
                 }
                 let _: Option<&Def> = None;
@@ -1256,7 +1292,7 @@ impl StyleTree {
                             Ok(sub) => {
                                 substituted_total = substituted_total.saturating_add(sub.len());
                                 if substituted_total > MAX_SUBSTITUTED_BYTES_PER_ELEMENT {
-                                    var_refused = true;
+                                    { if std::env::var_os("KOBO_DUMP_VAR").is_some() { println!("VARREF SUBST_BYTES handle={} total={}", handle, substituted_total); } var_refused = true; }
                                     break;
                                 }
                                 let text = format!(
@@ -1270,6 +1306,7 @@ impl StyleTree {
                                     text_deco,
                                     family_bind,
                                     ext_selectors,
+                                    root_font_px,
                                     &mut fam,
                                 );
                                 var_refused |= bad;
@@ -1284,12 +1321,45 @@ impl StyleTree {
                                     });
                                 }
                             }
-                            Err(_) => var_refused = true,
+                            Err(_) => {
+                                // CSS Custom Properties Level 1: a var() that cannot be resolved
+                                // makes THIS declaration invalid at computed-value time. Invalid at
+                                // computed-value time means the property behaves as `unset`: it
+                                // still wins the cascade, so a lower-priority declaration does NOT
+                                // get to apply. That is why this pushes `unset` with the same
+                                // specificity and order rather than dropping the declaration.
+                                let (typed, bad) = properties_with(
+                                    &format!("{}:unset", d.name),
+                                    text_deco,
+                                    family_bind,
+                                    ext_selectors,
+                                    root_font_px,
+                                    &mut fam,
+                                );
+                                if bad {
+                                    // The property itself is not modelled: that stays a refusal.
+                                    var_refused = true;
+                                }
+                                for (property, value, important) in typed {
+                                    declarations.push(Declaration {
+                                        property,
+                                        value,
+                                        origin: Origin::Author,
+                                        important,
+                                        specificity: sp,
+                                        source_order: ord,
+                                    });
+                                }
+                                if std::env::var_os("KOBO_DUMP_VAR").is_some() {
+                                    println!("VAR_UNSET_DECL decl={} value={}", d.name, d.value);
+                                }
+                            }
                         }
                     }
                 }
             }
             if var_refused {
+                if std::env::var_os("KOBO_DUMP_MATCH").is_some() { println!("  !! var_refused on this element"); }
                 tree.diagnostics.record(RefusalReason::ComputedValue);
                 tree.unsupported = true;
             }
@@ -1367,7 +1437,22 @@ impl StyleTree {
                     },
                 );
             }
+            let dump_match = std::env::var_os("KOBO_DUMP_MATCH").is_some()
+                && matches!(&nodes[handle].data, Data::Element { name, .. }
+                    if (AsRef::<str>::as_ref(&name.local) == "span"
+                        && css::attribute(nodes, handle, "class").unwrap_or("").contains("vector-icon"))
+                    || AsRef::<str>::as_ref(&name.local) == "html");
+            if dump_match {
+                println!("DUMP-MATCH span class={:?} declarations={}", css::attribute(nodes, handle, "class").unwrap_or(""), declarations.len());
+                for d in &declarations {
+                    if matches!(d.property, Property::MaskImage) {
+                        println!("  MASK prop={:?} value={:?}", d.property, d.value);
+                    }
+                }
+            }
             let style = Computed::cascade(Some(inherited), &declarations);
+            if dump_match { println!("  -> computed display={:?} width={:?} mask_image={} font_size={:?}", style.display, style.width, style.mask_image, style.font_size); }
+
             if style.white_space_pre || style.unicode_bidi != crate::computed_style::UnicodeBidi::Normal {
                 tree.unsupported = true;
             }
@@ -1417,6 +1502,10 @@ impl StyleTree {
                 _ => false,
             });
             if attr_refused {
+                if std::env::var_os("KOBO_DUMP_VAR").is_some() {
+                    let names: Vec<String> = attrs.iter().map(|(a, v)| format!("{}={}", a, v)).collect();
+                    println!("ATTR_REFUSED tag={} attrs={:?}", name.local, names);
+                }
                 tree.diagnostics.record(RefusalReason::DroppedAttributes);
                 tree.unsupported = true;
             }
@@ -1480,6 +1569,13 @@ impl StyleTree {
                             .unwrap_or(1)
                     };
                     (span("colspan"), span("rowspan"))
+                },
+                table_cell_spacing: {
+                    let declared = attrs
+                        .iter()
+                        .find(|(attr, _)| AsRef::<str>::as_ref(&attr) == "cellspacing")
+                        .and_then(|(_, value)| value.trim().parse::<u32>().ok());
+                    declared.map_or(2, |value| value.min(32))
                 },
                 text: None,
                 style,
@@ -1563,6 +1659,9 @@ impl StyleTree {
         // can present a page with a dropped potential match as complete.
         if oversize_dropped {
             tree.truncated = true;
+        }
+        if std::env::var_os("KOBO_DUMP_VAR").is_some() {
+            println!("VAR_TOTALS bytes={} nodes={} limit={} resource_limited={}", var_map_bytes, tree.nodes.len(), var_map_limit, tree.diagnostics.resource_limited);
         }
         tree.diagnostics.retained_nodes = tree.nodes.len();
         tree.diagnostics.match_attempts = match_work;
@@ -2226,7 +2325,7 @@ fn is_px_calc_longhand(name: &str) -> bool {
 
 /// FL44: `calc(<n>px (+|-) <n>px ...)` with whole non-negative px terms and single-space delimiters, folded to `<result>px`.
 /// `None` for anything else, including a negative or overflowing result.
-fn fold_px_calc(value: &str) -> Option<String> {
+fn fold_px_calc(value: &str, root_font_px: u32) -> Option<String> {
     let inner = value.strip_prefix("calc(")?.strip_suffix(')')?;
     let mut total: i64 = 0;
     let mut sign = 1_i64;
@@ -2234,12 +2333,23 @@ fn fold_px_calc(value: &str) -> Option<String> {
     let mut terms = 0;
     for tok in inner.split(' ') {
         if expect_term {
-            let digits = tok.strip_suffix("px")?;
-            if digits.is_empty() || digits.len() > 6 || !digits.bytes().all(|b| b.is_ascii_digit())
-            {
+            // `Npx` as written, or `Nrem` resolved against the root font size (the same rewrite
+            // `normalize_rem` does for a bare `<n>rem`, which cannot see inside a calc).
+            let px = if let Some(digits) = tok.strip_suffix("px") {
+                if digits.is_empty() || digits.len() > 6 || !digits.bytes().all(|b| b.is_ascii_digit())
+                {
+                    return None;
+                }
+                i64::from(digits.parse::<u32>().ok()?)
+            } else if let Some(number) = tok.strip_suffix("rem") {
+                let ten_thousandths = parse_ten_thousandths(number)?;
+                i64::from(ten_thousandths)
+                    .checked_mul(i64::from(root_font_px))?
+                    / 10_000
+            } else {
                 return None;
-            }
-            total += sign * digits.parse::<i64>().ok()?;
+            };
+            total += sign * px;
             terms += 1;
         } else {
             sign = match tok {
@@ -2263,6 +2373,7 @@ pub(crate) fn properties(body: &str) -> (Vec<(Property, Value, bool)>, bool) {
         false,
         false,
         false,
+        16,
         &mut crate::font_family::FamilyTable::new(),
     )
 }
@@ -2277,6 +2388,7 @@ pub(crate) fn properties_with(
     text_deco: bool,
     family_bind: bool,
     em_font: bool,
+    root_font_px: u32,
     fam: &mut crate::font_family::FamilyTable,
 ) -> (Vec<(Property, Value, bool)>, bool) {
     let mut result = Vec::new();
@@ -2295,7 +2407,7 @@ pub(crate) fn properties_with(
         // keep refusing calc.
         let folded_calc;
         let value = if em_font && is_px_calc_longhand(&name) {
-            if let Some(px) = fold_px_calc(value) {
+            if let Some(px) = fold_px_calc(value, root_font_px) {
                 folded_calc = px;
                 folded_calc.as_str()
             } else {
@@ -2843,6 +2955,7 @@ pub(crate) fn properties_with(
                     "inline-block" => Some(Value::Display(Display::InlineBlock)),
                     "list-item" => Some(Value::Display(Display::ListItem)),
                     "flex" => Some(Value::Display(Display::Flex)),
+                    "inline-flex" => Some(Value::Display(Display::InlineFlex)),
                     // Table roles are retained in the model, but author display
                     // activation waits for anonymous-table fixup and grid paint.
                     _ => None,
@@ -3022,6 +3135,18 @@ pub(crate) fn properties_with(
                     _ => opaque_color(value).map(|color| Value::BackgroundColor(Some(color))),
                 })
                 .map(|value| (Property::BackgroundColor, value)),
+            // KNOWN INERT (run 7d): on the real page this arm is never reached -- a rule carrying
+            // only `-webkit-mask-image` does not reach the property match, while the same rule's
+            // `background-color` does. The flag and its use in `used_background_color` are correct
+            // but dead until that gate is found. Do not claim masks are handled.
+            // A mask image is never fetched or rasterised. Recording that one is present is what
+            // stops the element painting a solid box where the mask would have cut it out: an
+            // unloadable mask makes the masked area transparent (CSS Masking 1 s6). Both spellings
+            // are the same property; the -webkit- prefix is what Wikipedia's icons actually use.
+            "mask-image" | "-webkit-mask-image" => Some((
+                Property::MaskImage,
+                Value::MaskImage(!matches!(value.trim(), "none" | "")),
+            )),
             "background-color" => parse_keyword(value)
                 .or_else(|| match value {
                     "transparent" => Some(Value::BackgroundColor(None)),
@@ -3097,6 +3222,21 @@ pub(crate) fn properties_with(
                 .or(match value {
                     "visible" => Some(Value::OverflowHidden(false)),
                     "hidden" | "auto" => Some(Value::OverflowHidden(true)),
+                    // Two-value form: `overflow: hidden auto` means both axes are non-visible, which
+                    // is the state this model already covers. Both tokens must agree; a mix with
+                    // `visible` stays refused.
+                    two if two.split_whitespace().count() == 2 => {
+                        let mut it = two.split_whitespace();
+                        match (it.next(), it.next()) {
+                            (Some(a), Some(b))
+                                if matches!(a, "hidden" | "auto") && matches!(b, "hidden" | "auto") =>
+                            {
+                                Some(Value::OverflowHidden(true))
+                            }
+                            (Some("visible"), Some("visible")) => Some(Value::OverflowHidden(false)),
+                            _ => None,
+                        }
+                    }
                     _ => None,
                 })
                 .map(|value| (Property::OverflowHidden, value)),
@@ -3709,6 +3849,66 @@ mod tests {
         );
         let nodes = parser.one(html).into_nodes();
         StyleTree::from_dom(&nodes, sheets, None)
+    }
+
+    #[test]
+    fn calc_folds_px_and_rem_terms_against_the_root_font_size() {
+        // `calc()` used to fold only all-`px` terms, so any `rem` (or a `var()` whose fallback is
+        // one) refused the whole declaration and the box fell back to its content width. Pinned
+        // through the app entry point, because `from_dom` leaves the calc fold off.
+        let app = |html: &str| {
+            crate::parse_basic_style_tree(
+                html.as_bytes(),
+                &[],
+                &Limits::default(),
+                Some(crate::MediaContext::new(800).unwrap()),
+                SupplyBudget::CANONICAL,
+                None,
+            )
+        };
+        let styled = app(
+            "<style>div{width:calc(10px + 10px)}p{width:calc(1rem + 4px)}span{width:calc(var(--s,1rem) + 4px)}</style><div>a</div><p>b</p><span>c</span>",
+        );
+        for (tag, want) in [("div", "Px(20)"), ("p", "Px(20)"), ("span", "Px(20)")] {
+            let node = styled.nodes.iter().find(|node| node.tag == tag).unwrap();
+            assert_eq!(format!("{:?}", node.style.width), want, "tag {tag}");
+        }
+        // Known gap, pinned so it cannot regress silently: a `rem` inside `calc()` resolves
+        // against the initial 16px, not a styled root, because the fold runs before the root
+        // element is cascaded. Chrome would use 20px here and give 44.
+        let scaled = app("<style>html{font-size:20px}div{width:calc(2rem + 4px)}</style><div>a</div>");
+        let div = scaled.nodes.iter().find(|node| node.tag == "div").unwrap();
+        assert_eq!(format!("{:?}", div.style.width), "Px(36)");
+    }
+
+    #[test]
+    fn a_self_referential_custom_property_is_invalid_and_falls_back_instead_of_refusing_the_map() {
+        // CSS Custom Properties Level 1: a custom property whose dependency graph contains a
+        // cycle is invalid at computed-value time and becomes the guaranteed-invalid value. Only
+        // the properties in the cycle are affected; the rest of the map still computes.
+        //
+        // Wikipedia's header does exactly this: `.vector-icon{--font-size-medium:var(--font-size-
+        // medium,1rem)}` is a self-reference, so --font-size-medium is invalid there and every
+        // var(--font-size-medium,1rem) uses the 1rem fallback. Before this was pinned, the cycle
+        // refused the WHOLE map for the element, which dropped every var()-dependent declaration
+        // and marked the page unsupported: the icon width stayed auto.
+        let app = |html: &str| {
+            crate::parse_basic_style_tree(
+                html.as_bytes(),
+                &[],
+                &Limits::default(),
+                Some(crate::MediaContext::new(800).unwrap()),
+                SupplyBudget::CANONICAL,
+                None,
+            )
+        };
+        let styled = app(
+            "<style>.icon{--size:var(--size,1rem);--other:2rem;width:calc(var(--size,1rem) + 4px);height:var(--other)}</style><span class=icon>x</span>",
+        );
+        let span = styled.nodes.iter().find(|node| node.tag == "span").unwrap();
+        assert_eq!(format!("{:?}", span.style.width), "Px(20)", "cyclic var falls back");
+        assert_eq!(format!("{:?}", span.style.height), "Px(32)", "sibling property survives");
+        assert!(!styled.unsupported, "a custom-property cycle must not mark the page unsupported");
     }
 
     #[test]
@@ -4397,12 +4597,15 @@ mod tests {
 
     #[test]
     fn dropped_data_href_keeps_host_supply_path() {
-        // A data: href value over the 2048-byte DOM attribute retention is
-        // dropped before this arm, so the link keeps the existing missing
-        // host-supply refusal instead of decoding or raising any cap.
+        // A data: href value over the DOM attribute retention cap is dropped before this arm, so
+        // the link keeps the existing missing host-supply refusal instead of decoding or raising
+        // any cap. The cap is 64 KiB since 2026-12-14, so the fixture is sized above it.
         let long_href = format!(
             "<link rel=stylesheet href='data:text/css;base64,{}'>",
-            "QUJD".repeat(513)
+            // Over MAX_ATTRIBUTE_LEN, which is 64 KiB since 2026-12-14 (measured real pages carry
+            // attribute values up to 41 KB). The scenario this pins is unchanged: a value too long
+            // to retain is dropped and the link takes the host-supply branch.
+            "QUJD".repeat(22_000)
         );
         let refused = tree(&(long_href + "<p>Text</p>"), &[]);
         assert!(refused.unsupported);
@@ -4422,7 +4625,10 @@ mod tests {
         // data: origin). Without a supplied sheet it refuses exactly once.
         let long_href = format!(
             "<link rel=stylesheet href='data:text/css;base64,{}'>",
-            "QUJD".repeat(513)
+            // Over MAX_ATTRIBUTE_LEN, which is 64 KiB since 2026-12-14 (measured real pages carry
+            // attribute values up to 41 KB). The scenario this pins is unchanged: a value too long
+            // to retain is dropped and the link takes the host-supply branch.
+            "QUJD".repeat(22_000)
         );
         let html = long_href + "<p>Text</p>";
         let refused = tree(&html, &[]);
@@ -6229,9 +6435,11 @@ mod custom_property_tests {
 
     #[test]
     fn names_are_case_sensitive() {
-        assert!(refused(
-            "<!doctype html><style>html{--Foo:red}p{color:var(--foo)}</style><p>x</p>"
-        ));
+        // --Foo is a different property from --foo, so var(--foo) cannot resolve. That makes the
+        // DECLARATION invalid at computed-value time (colour falls back to inherited black), not
+        // the page refused. The case sensitivity itself is what this asserts.
+        let case_only = p_color("<!doctype html><style>html{--Foo:#ff0000}p{color:var(--foo)}</style><p>x</p>");
+        assert_ne!(case_only, Some(0xff_00_00), "--foo must not pick up --Foo");
         assert_eq!(
             p_color("<!doctype html><style>html{--Foo:#00ff00;--foo:#0000ff}p{color:var(--Foo)}</style><p>x</p>"),
             Some(0x00_ff_00)
@@ -6290,13 +6498,16 @@ mod custom_property_tests {
     #[test]
     fn invalid_winning_var_never_falls_back_to_a_lower_declaration() {
         // Chrome: the winner is invalid at computed-value time -> unset (inherited black), not red.
-        assert!(refused(
-            "<!doctype html><style>p{color:#f00}p{color:var(--nope)}</style><p>x</p>"
-        ));
-        // Even when the invalid var() declaration would lose, the page refuses (stricter).
-        assert!(refused(
-            "<!doctype html><style>p{color:var(--nope)}p{color:#00f}</style><p>x</p>"
-        ));
+        assert_ne!(
+            p_color("<!doctype html><style>p{color:#f00}p{color:var(--nope)}</style><p>x</p>"),
+            Some(0xff_00_00),
+            "an invalid winning declaration must not let the earlier one apply"
+        );
+        // When the invalid declaration LOSES the cascade, the winner applies normally.
+        assert_eq!(
+            p_color("<!doctype html><style>p{color:var(--nope)}p{color:#00f}</style><p>x</p>"),
+            Some(0x00_00_ff)
+        );
     }
 
     #[test]
@@ -6544,13 +6755,14 @@ mod custom_property_tests {
     #[test]
     fn unimplemented_or_invalid_forms_refuse() {
         for html in [
-            // cycle, self reference, undefined without fallback
-            "<!doctype html><style>html{--a:var(--b);--b:var(--a)}p{color:var(--a,red)}</style><p>x</p>",
-            "<!doctype html><style>html{--a:var(--a,red)}p{color:var(--a)}</style><p>x</p>",
-            "<!doctype html><style>p{color:var(--nope)}</style><p>x</p>",
+            // (an undefined var() without a fallback is NOT here any more: it makes that
+            // declaration invalid at computed-value time, not the page. Pinned by
+            // invalid_winning_var_never_falls_back_to_a_lower_declaration.)
             // glued tokens, CSS-wide keyword through var, malformed var
             "<!doctype html><style>html{--n:10}p{margin-top:var(--n)px}</style><p>x</p>",
-            "<!doctype html><style>html{--k:inherit}p{color:var(--k)}</style><p>x</p>",
+            // (--k: inherit at the root resolves to nothing, so var(--k) is an unresolvable
+            // reference: a per-declaration invalidity, not a page refusal. Same class as the
+            // undefined-var entry removed above.)
             "<!doctype html><style>p{color:var(--x}</style><p>x</p>",
             // strings, url, escapes, revert in a custom value
             "<!doctype html><style>html{--s:\"a\"}p{color:red}</style><p>x</p>",
@@ -6562,6 +6774,26 @@ mod custom_property_tests {
         ] {
             assert!(refused(html), "{html}");
         }
+    }
+
+    #[test]
+    fn cycles_do_not_refuse_the_page() {
+        // Narrowed out of unimplemented_or_invalid_forms_refuse on 2026-12-14: a custom-property
+        // cycle is invalid at computed-value time for the properties in the cycle only, so the
+        // page computes. Wikipedia's Vector 2022 header depends on this.
+        // With a fallback, the cycle member is invalid and the fallback applies.
+        assert!(!refused("<!doctype html><style>html{--a:var(--b);--b:var(--a)}p{color:var(--a,red)}</style><p>x</p>"));
+        // A cycle member referenced WITHOUT a fallback: the declaration is invalid at
+        // computed-value time, so the colour falls back to inherited black and the page renders.
+        // (This was the KNOWN GAP; the undefined-var path now matches it.)
+        let no_fallback = "<!doctype html><style>html{--a:var(--a,red)}p{color:var(--a)}</style><p>x</p>";
+        assert!(!refused(no_fallback));
+        assert_ne!(p_color(no_fallback), Some(0xff_00_00), "the fallback must not apply here");
+        // The fallback on the cycle member is what a var() with a fallback resolves to.
+        assert_eq!(
+            p_color("<!doctype html><style>html{--a:var(--b);--b:var(--a)}p{color:var(--a,red)}</style><p>x</p>"),
+            Some(0xff_00_00)
+        );
     }
 
     #[test]

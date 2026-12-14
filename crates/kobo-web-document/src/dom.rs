@@ -41,7 +41,17 @@ pub struct Node {
 /// Per-element attribute ceiling. The rest are dropped.
 pub const MAX_ATTRIBUTES: usize = 32;
 /// Longest attribute value kept, in bytes. A longer one is dropped whole.
-pub const MAX_ATTRIBUTE_LEN: usize = 2048;
+/// Per-attribute value length cap. Measured 2026-12-14: the pinned Wikipedia article's longest
+/// attribute value is 8,611 bytes and a heavier article carries one at 41,126 bytes, both of them
+/// `data-mw` JSON. 2048 was below real pages and refused them; 64 KiB is above every value
+/// measured and is still a cap. Document-level attribute BYTES are bounded separately, scaled per
+/// node, the same shape as the custom-property budget.
+pub const MAX_ATTRIBUTE_LEN: usize = 64 * 1024;
+/// Document-level allowance for retained attribute bytes, scaled per node. Measured need:
+/// 641,227 bytes over 9,839 tags = 65.2 B/tag, and 1,681,128 over 20,438 = 82.3 B/tag.
+/// 512 B/node leaves roughly 6x to 8x headroom while staying proportional to the document.
+pub const ATTR_BYTES_BASE: usize = 1024 * 1024;
+pub const ATTR_BYTES_PER_NODE: usize = 512;
 /// Barrier-B retention budget (ext parse entries): oversize resource-reference
 /// values - img[src], and link[href] NOT starting with data:text/css. (0, 0) is
 /// off and byte-identical to the default behavior; per-parse, never process-global.
@@ -90,6 +100,7 @@ pub struct Sink {
     pub(crate) dropped_attributes: Cell<usize>,
     /// Drops caused ONLY by an over-long value on a `data-*` attribute with
     /// attribute-count room left: (count, distinct lowercase names, bounded).
+    pub(crate) retained_attr_bytes: Cell<usize>,
     pub(crate) inert_drops: Cell<usize>,
     pub(crate) inert_names: RefCell<Vec<String>>,
     pub(crate) dropped_text: Cell<bool>,
@@ -114,6 +125,7 @@ impl Sink {
             max_text_bytes,
             errors: Cell::new(0),
             dropped_attributes: Cell::new(0),
+            retained_attr_bytes: Cell::new(0),
             inert_drops: Cell::new(0),
             inert_names: RefCell::new(Vec::new()),
             dropped_text: Cell::new(false),
@@ -314,11 +326,7 @@ impl Sink {
                         existing.len() >= MAX_ATTRIBUTES,
                     ));
                 }
-                if existing.len() < MAX_ATTRIBUTES
-                    && tag != "(merge)"
-                    && attribute.name.local.len() > 5
-                    && attribute.name.local.as_bytes()[..5].eq_ignore_ascii_case(b"data-")
-                {
+                if tag != "(merge)" {
                     self.inert_drops.set(self.inert_drops.get().saturating_add(1));
                     let mut names = self.inert_names.borrow_mut();
                     let lower = (&*attribute.name.local).to_ascii_lowercase();
@@ -332,6 +340,8 @@ impl Sink {
                 losses.set(losses.get().saturating_add(1));
                 continue;
             }
+            self.retained_attr_bytes
+                .set(self.retained_attr_bytes.get().saturating_add(attribute.value.len()));
             existing.push((attribute.name.local, attribute.value.to_string()));
         }
     }

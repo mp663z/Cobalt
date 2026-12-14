@@ -643,9 +643,17 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         let style = self.tree.boxes[index].style;
         // visibility:hidden (FL38 ext, inherited): layout runs and flow
         // space is kept, but the subtree emits no paint commands.
-        let hidden = style.positioned.hidden;
-        if hidden {
+        // A box clipped to nothing paints nothing: `overflow:hidden` with a zero used height or
+        // width is how MediaWiki's collapsed dropdowns hide their contents (height:0). The engine
+        // does not clip, so without this the children paint into the page.
+        let clipped_empty = style.overflow_hidden
+            && (matches!(style.height, crate::computed_style::Length::Px(0))
+                || matches!(style.width, crate::computed_style::Length::Px(0)));
+        let hidden = style.positioned.hidden || clipped_empty;
+        if style.positioned.hidden {
             self.stats.skip("visibility-hidden");
+        } else if clipped_empty {
+            self.stats.skip("overflow-clipped-empty");
         }
         let mut flex_row = false;
         if matches!(node_kind, BoxKind::InlineBlock) {
@@ -2940,7 +2948,20 @@ pub fn paint_basic_page_families<F: FontProvider>(
     if tree.roots.len() != 1 || tree.roots[0] >= tree.boxes.len() {
         return Err("root");
     }
-    let widths = WidthPass::from_boxes(tree, viewport_width);
+    // Glyph advances let a flex item whose width is auto take its intrinsic size. Without them
+    // such an item is refused and counted, never guessed; see box_tree::flex_intrinsic_refusals.
+    let mut measure = |character: char,
+                       size: u32,
+                       bold: bool,
+                       family: Option<crate::computed_style::GenericFamily>| {
+        let face = match family {
+            Some(crate::computed_style::GenericFamily::SansSerif) => sans,
+            Some(crate::computed_style::GenericFamily::Monospace) => mono,
+            _ => serif,
+        };
+        face.advance(character, size, bold)
+    };
+    let widths = WidthPass::from_boxes_with_measurer(tree, viewport_width, Some(&mut measure));
     let mut painter = Painter {
         tree,
         font: serif,
@@ -3014,7 +3035,10 @@ pub fn paint_basic_page(
     if tree.roots.len() != 1 || tree.roots[0] >= tree.boxes.len() {
         return Err("root");
     }
-    let widths = WidthPass::from_boxes(tree, viewport_width);
+    let mut measure = |character: char, size: u32, bold: bool, _family: Option<crate::computed_style::GenericFamily>| {
+        font.advance(character, size, bold)
+    };
+    let widths = WidthPass::from_boxes_with_measurer(tree, viewport_width, Some(&mut measure));
     let mut painter = Painter {
         tree,
         font,

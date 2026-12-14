@@ -81,6 +81,9 @@ pub struct StyleDiagnostics {
     /// Selector/property pairs retained, not unique selectors or CSS rules.
     pub expanded_declarations: usize,
     pub match_attempts: usize,
+    /// A RESOURCE bound was reached, not a correctness one. The page stays measurable: this is a
+    /// signal for diagnostics and device budgeting, and it must never be read as "unsupported".
+    pub resource_limited: bool,
 }
 impl StyleDiagnostics {
     #[must_use]

@@ -18,6 +18,11 @@ pub struct Faces {
     mono: PageFace,
 }
 impl Faces {
+    /// The regular face, for diagnostics that need the same advances the painter uses.
+    #[must_use]
+    pub fn regular(&self) -> &PageFace {
+        &self.regular
+    }
     /// Load the reader's checked-in regular, bold and monospace faces.
     /// # Errors
     /// Returns file or font decoding errors.
@@ -62,6 +67,9 @@ pub struct Page {
     pub stats: PartialStats,
     /// Image data URIs reserved by the temporary intake path.
     pub images: Vec<Vec<u8>>,
+    /// Image boxes that reserved space without any bytes: the render is drawn from placeholders
+    /// for these, so a correct-looking layout is never a fully correct render.
+    pub reserved_images: usize,
     /// Whether the host harness clipped content height.
     pub height_clamped: bool,
 }
@@ -129,7 +137,10 @@ pub fn prepare(
     let snapshot = SnapshotState {
         history: Some(HistoryState::FreshNoHistory),
         input: None,
-        focus: None,
+        // Static capture: a fresh profile, no input, no fragment and no script, so no element is
+        // focused. Asserting it is what lets `:not(:focus)` rules enroll - the skip link's own
+        // hiding rule is one, and without the guarantee it fails closed and the link paints.
+        focus: Some(kobo_web_document::FocusState::UnfocusedInitial),
         target: None,
     };
     let style = parse_basic_style_tree(
@@ -141,6 +152,76 @@ pub fn prepare(
         Some(&snapshot),
     );
     let tree = BoxTree::from_style(&style);
+    // Diagnostic (env-gated): used widths from the real pipeline, for the header gate.
+    if std::env::var_os("KOBO_DUMP_USED").is_some() {
+        use kobo_web_document::box_tree::WidthPass;
+        let mut measure = |character: char, size: u32, bold: bool, _f: Option<kobo_web_document::computed_style::GenericFamily>| {
+            faces.regular.advance(character, size, bold)
+        };
+        let widths = WidthPass::from_boxes_with_measurer(&tree, width, Some(&mut measure));
+        if let Some(header) = style.nodes.iter().position(|n| n.tag == "header") {
+            let mut order = Vec::new();
+            fn walk(t: &kobo_web_document::style_tree::StyleTree, i: usize, out: &mut Vec<usize>) {
+                if !t.nodes[i].tag.starts_with('#') { out.push(i); }
+                for &c in &t.nodes[i].children { walk(t, c, out); }
+            }
+            walk(&style, header, &mut order);
+            let mut by_node = std::collections::HashMap::new();
+            for (bi, b) in tree.boxes.iter().enumerate() {
+                if let Some(sn) = b.source { by_node.entry(sn).or_insert(bi); }
+            }
+            let mut resolved = 0;
+            eprintln!("USED\tidx\ttag\tkind\tw\tml\tmr\tx");
+            for (k, &sn) in order.iter().enumerate() {
+                let bi = by_node.get(&sn).copied();
+                let row = bi.and_then(|b| widths.widths[b].map(|u| (u, b)));
+                if row.is_some() { resolved += 1; }
+                let bg = bi.map(|b| tree.boxes[b].style.used_background_color().map(|c| format!("{c:06x}")).unwrap_or_else(|| "-".into())).unwrap_or_else(|| "?".into());
+                // Diagnostic: how much text this element's subtree carries, to tell a
+                // genuinely empty item from one whose text never reached the box tree.
+                let mut text_len = 0usize;
+                let mut text_runs = 0usize;
+                if let Some(b) = bi {
+                    let mut stack = vec![b];
+                    while let Some(x) = stack.pop() {
+                        for &c in &tree.boxes[x].children { stack.push(c); }
+                        if let Some(t) = tree.boxes[x].text.as_deref() { text_runs += 1; text_len += t.trim().len(); }
+                    }
+                }
+                let mask = style.nodes[sn].style.mask_image;
+                if style.nodes[sn].style.display == kobo_web_document::computed_style::Display::None {
+                    eprintln!("DISPNONE\t{k}\t{}", style.nodes[sn].tag);
+                }
+                {
+                    let st = style.nodes[sn].style;
+                    let h0 = matches!(st.height, kobo_web_document::computed_style::Length::Px(0));
+                    let w0 = matches!(st.width, kobo_web_document::computed_style::Length::Px(0));
+                    if h0 || w0 {
+                        eprintln!("ZEROBOX\t{k}\t{}\th0={h0}\tw0={w0}\toverflow={}\thidden={}\theight={:?}", style.nodes[sn].tag, st.overflow_hidden, st.positioned.hidden, st.height);
+                    }
+                }
+                if bi.is_some_and(|b| tree.boxes[b].kind == kobo_web_document::box_tree::BoxKind::Image) {
+                    let bx = &tree.boxes[bi.unwrap()];
+                    let mut chain = Vec::new();
+                    let mut cur = Some(bi.unwrap());
+                    while let Some(c) = cur { chain.push(c.to_string()); cur = tree.boxes[c].parent; }
+                    chain.reverse();
+                    eprintln!("IMGCHAIN\t{k}\t{}", chain.join(">"));
+                    eprintln!("IMG\t{k}\tstyle_w={:?}\tstyle_h={:?}\tfacts={:?}", bx.style.width, bx.style.height,
+                        bx.image.as_ref().map(|f| (f.attr_width, f.attr_height, f.src_data_uri.is_some(), f.external_dims)));
+                }
+                eprintln!("USED\t{k}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}/{}", style.nodes[sn].tag,
+                    bi.map(|b| format!("{:?}", tree.boxes[b].kind)).unwrap_or_else(|| "-".into()),
+                    row.map(|(u, _)| u.content.to_string()).unwrap_or_else(|| "-".into()),
+                    row.map(|(u, _)| u.margin_left.to_string()).unwrap_or_else(|| "-".into()),
+                    row.map(|(u, _)| u.margin_right.to_string()).unwrap_or_else(|| "-".into()),
+                    bi.and_then(|b| widths.content_x[b]).map(|x| x.to_string()).unwrap_or_else(|| "-".into()),
+                    bg, mask, text_runs, text_len);
+                let _ = (text_len, text_runs);
+            }
+            eprintln!("USED\tcoverage={resolved}/{}", order.len());
+        }
+    }
     // Image payloads come from the box tree now that img is a real box
     // kind; the sentinel rectangles in the raster pair with these.
     let images = tree.images_in_order();
@@ -163,6 +244,7 @@ pub fn prepare(
         }
     }
     Ok(Page {
+        reserved_images: tree.reserved_images,
         commands,
         width,
         height: height_px,
@@ -186,7 +268,7 @@ impl Page {
     #[must_use]
     pub fn census(&self) -> String {
         format!(
-            "width={} height={} height_clamped={} blocks={} text_blocks={} glyph_runs={} fills={} output_truncated={} intake_truncated={}\nskips={:?}\napproximations={:?}\nimages={}\n",
+            "width={} height={} height_clamped={} blocks={} text_blocks={} glyph_runs={} fills={} output_truncated={} intake_truncated={}\nskips={:?}\napproximations={:?}\nimages={}\nreserved_images={}\n",
             self.width,
             self.height,
             self.height_clamped,
@@ -198,7 +280,8 @@ impl Page {
             self.stats.intake_truncated,
             self.stats.skips,
             self.stats.approximations,
-            self.images.len()
+            self.images.len(),
+            self.reserved_images
         )
     }
 

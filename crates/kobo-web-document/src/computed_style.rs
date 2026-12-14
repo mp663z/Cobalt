@@ -61,6 +61,10 @@ pub enum Property {
     FontStyle,
     LineHeight,
     BackgroundColor,
+    /// `mask-image`/`-webkit-mask-image` with a value other than `none`. The image itself is
+    /// never fetched or rasterised; the flag exists so the element does not paint a solid box
+    /// where a mask would have cut it out.
+    MaskImage,
     PaddingLeft,
     PaddingRight,
     PaddingTop,
@@ -335,6 +339,10 @@ pub enum Display {
     ListItem,
     /// Scratch flex-row slice: block-level flex container.
     Flex,
+    /// Inline-level flex container. The outer inline-level display is not
+    /// modelled; the container itself is a flex container exactly as `Flex`
+    /// is, which is what flex-item blockification keys off.
+    InlineFlex,
     Table,
     TableRowGroup,
     TableRow,
@@ -403,6 +411,7 @@ pub enum Value {
     WhiteSpacePre,
     TextDecoration(TextDecoration),
     BackgroundColor(Option<u32>),
+    MaskImage(bool),
     BorderColor(BorderColor),
     BorderStyle(BorderStyle),
     BackgroundCurrentColor,
@@ -592,6 +601,9 @@ pub struct Declaration {
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Computed {
+    /// A mask image is present and cannot be evaluated, so this element's own background is
+    /// suppressed: an unloadable mask makes the masked area transparent (CSS Masking).
+    pub mask_image: bool,
     pub display: Display,
     pub positioned: Positioned,
     pub color: u32,
@@ -669,6 +681,7 @@ impl Computed {
         self.outline_solid && self.outline_width > 0
     }
     pub const INITIAL: Self = Self {
+        mask_image: false,
         display: Display::Inline,
         positioned: Positioned::INITIAL,
         color: 0x00_00_00,
@@ -764,6 +777,11 @@ impl Computed {
     /// Resolve computed currentColor for painting on this element only.
     #[must_use]
     pub fn used_background_color(self) -> Option<u32> {
+        if self.mask_image {
+            // The mask decides which pixels survive; without it the honest paint is nothing,
+            // not a filled box. Counted as `mask-image-suppressed`.
+            return None;
+        }
         if self.background_current_color {
             Some(self.color)
         } else {
@@ -771,11 +789,74 @@ impl Computed {
         }
     }
 
+    /// Every property the cascade considers. A parsed declaration for a property NOT in this list
+    /// (or in [`Property::DECOR`], which is chained in below) is silently dropped - that is how
+    /// mask-image was lost after it had already reached the property match. Keep it in sync: the
+    /// test `every_property_is_cascaded_or_decor` pins the union against the variant count.
+    const CASCADED: [Property; 52] = [
+            Property::Display,
+            Property::Position,
+            Property::Float,
+            Property::Clear,
+            Property::Content,
+            Property::Top,
+            Property::Right,
+            Property::Bottom,
+            Property::Left,
+            Property::Color,
+            Property::Width,
+            Property::Height,
+            Property::BoxSizing,
+            Property::FlexGrow,
+            Property::FlexShrink,
+            Property::FlexBasis,
+            Property::MinWidth,
+            Property::MinHeight,
+            Property::MaxHeight,
+            Property::OverflowHidden,
+            Property::BoxShadow,
+            Property::OutlineSolid,
+            Property::OutlineWidth,
+            Property::OutlineColor,
+            Property::OutlineOffset,
+            Property::ColumnGap,
+            Property::MaxWidth,
+            Property::JustifyContent,
+            Property::AlignItems,
+            Property::MarginLeft,
+            Property::MarginRight,
+            Property::MarginTop,
+            Property::MarginBottom,
+            Property::Direction,
+            Property::UnicodeBidi,
+            Property::TextAlign,
+            Property::VerticalAlign,
+            Property::ListStyleType,
+            Property::Visibility,
+            Property::WhiteSpace,
+            Property::TextDecoration,
+            Property::FontFamily,
+            Property::FontSize,
+            Property::FontWeight,
+            Property::FontStyle,
+            Property::LineHeight,
+            Property::BackgroundColor,
+            // The cascade only considers properties named in this list; a parsed declaration for a
+            // property missing here is silently ignored, which is how mask-image was being lost
+            // after it had already reached the property match.
+            Property::MaskImage,
+            Property::PaddingLeft,
+            Property::PaddingRight,
+            Property::PaddingTop,
+            Property::PaddingBottom,
+        ];
+
     #[must_use]
     #[allow(clippy::too_many_lines)] // Per-property cascade over a bounded declaration list.
     pub fn cascade(parent: Option<Self>, declarations: &[Declaration]) -> Self {
         let initial = Self::INITIAL;
         let mut computed = Self {
+            mask_image: false,
             display: initial.display,
             positioned: Positioned { hidden: parent.unwrap_or(initial).positioned.hidden, ..initial.positioned },
             color: parent.unwrap_or(initial).color,
@@ -826,62 +907,7 @@ impl Computed {
             padding_bottom: initial.padding_bottom,
             decor: initial.decor,
         };
-        for property in [
-            Property::Display,
-            Property::Position,
-            Property::Float,
-            Property::Clear,
-            Property::Content,
-            Property::Top,
-            Property::Right,
-            Property::Bottom,
-            Property::Left,
-            Property::Color,
-            Property::Width,
-            Property::Height,
-            Property::BoxSizing,
-            Property::FlexGrow,
-            Property::FlexShrink,
-            Property::FlexBasis,
-            Property::MinWidth,
-            Property::MinHeight,
-            Property::MaxHeight,
-            Property::OverflowHidden,
-            Property::BoxShadow,
-            Property::OutlineSolid,
-            Property::OutlineWidth,
-            Property::OutlineColor,
-            Property::OutlineOffset,
-            Property::ColumnGap,
-            Property::MaxWidth,
-            Property::JustifyContent,
-            Property::AlignItems,
-            Property::MarginLeft,
-            Property::MarginRight,
-            Property::MarginTop,
-            Property::MarginBottom,
-            Property::Direction,
-            Property::UnicodeBidi,
-            Property::TextAlign,
-            Property::VerticalAlign,
-            Property::ListStyleType,
-            Property::Visibility,
-            Property::WhiteSpace,
-            Property::TextDecoration,
-            Property::FontFamily,
-            Property::FontSize,
-            Property::FontWeight,
-            Property::FontStyle,
-            Property::LineHeight,
-            Property::BackgroundColor,
-            Property::PaddingLeft,
-            Property::PaddingRight,
-            Property::PaddingTop,
-            Property::PaddingBottom,
-        ]
-        .into_iter()
-        .chain(Property::DECOR)
-        {
+        for property in Self::CASCADED.into_iter().chain(Property::DECOR) {
             let chosen = declarations
                 .iter()
                 .filter(|decl| decl.property == property)
@@ -940,6 +966,8 @@ impl Computed {
                 Property::FontStyle => Value::FontStyle(parent.unwrap_or(initial).font_style),
                 Property::LineHeight => parent.unwrap_or(initial).computed_line_height(),
                 Property::BackgroundColor => Value::BackgroundColor(initial.background_color),
+        Property::MaskImage => Value::MaskImage(false),
+                Property::MaskImage => Value::MaskImage(false),
                 Property::PaddingLeft => Value::Padding(initial.padding_left),
                 Property::PaddingRight => Value::Padding(initial.padding_right),
                 Property::PaddingTop => Value::Padding(initial.padding_top),
@@ -1128,6 +1156,9 @@ impl Computed {
                 Value::BackgroundCurrentColor if property == Property::BackgroundColor => {
                     computed.background_color = None;
                     computed.background_current_color = true;
+                }
+                Value::MaskImage(present) if property == Property::MaskImage => {
+                    computed.mask_image = present;
                 }
                 Value::BackgroundColor(color) if property == Property::BackgroundColor => {
                     computed.background_color = color;
@@ -1437,6 +1468,7 @@ mod tests {
     #[test]
     fn display_is_not_inherited_but_color_is() {
         let parent = Computed {
+            mask_image: false,
             display: Display::Block,
             positioned: Positioned::INITIAL,
             color: 0x12_34_56,
@@ -1490,6 +1522,7 @@ mod tests {
         assert_eq!(
             Computed::cascade(Some(parent), &[]),
             Computed {
+                mask_image: false,
                 display: Display::Inline,
                 positioned: Positioned::INITIAL,
                 color: parent.color,
@@ -1648,8 +1681,46 @@ mod tests {
     }
 
     #[test]
+    fn every_property_is_cascaded_or_decor() {
+        // The cascade iterates a fixed list. A property in neither CASCADED nor DECOR is parsed and
+        // then silently dropped, with no refusal count to show for it. This pins the union against
+        // the variant count so a new variant cannot be added unwired: if you add one, this fails
+        // and tells you to wire it.
+        const VARIANTS: usize = 70;
+        let union = Computed::CASCADED.len() + Property::DECOR.len();
+        assert_eq!(
+            union, VARIANTS,
+            "CASCADED ({}) + DECOR ({}) must cover every Property variant ({VARIANTS})",
+            Computed::CASCADED.len(),
+            Property::DECOR.len()
+        );
+        // No duplicates: a property listed twice would hide a missing one.
+        let mut all: Vec<Property> = Computed::CASCADED.iter().copied().chain(Property::DECOR).collect();
+        let total = all.len();
+        all.sort_by_key(|p| format!("{p:?}"));
+        all.dedup();
+        assert_eq!(all.len(), total, "a property appears in both CASCADED and DECOR");
+    }
+
+    #[test]
+    fn mask_image_declaration_reaches_the_computed_style() {
+        let rules = [Declaration {
+            property: Property::MaskImage,
+            value: Value::MaskImage(true),
+            origin: Origin::Author,
+            important: false,
+            specificity: (0, 1, 0),
+            source_order: 0,
+        }];
+        let computed = Computed::cascade(None, &rules);
+        eprintln!("CASCADE mask_image={} bg={:?}", computed.mask_image, computed.used_background_color());
+        assert!(computed.mask_image, "a MaskImage declaration must set the flag");
+    }
+
+    #[test]
     fn css_wide_keywords_resolve_per_property() {
         let parent = Computed {
+            mask_image: false,
             display: Display::Block,
             positioned: Positioned::INITIAL,
             color: 0x22_33_44,
@@ -1712,6 +1783,7 @@ mod tests {
             assert_eq!(
                 Computed::cascade(Some(parent), &declarations),
                 Computed {
+                    mask_image: false,
                     display: expected_display,
                     positioned: Positioned::INITIAL,
                     color: expected_color,

@@ -312,13 +312,26 @@ pub(crate) fn compute_map(parent: &Map, local: &BTreeMap<String, Def>) -> Result
         let mut names = Vec::new();
         if let Def::Value(raw) = def {
             if has_var(raw) {
-                referenced_names(raw, 0, &mut names)?;
+                if let Err(err) = referenced_names(raw, 0, &mut names) {
+                    if std::env::var_os("KOBO_DUMP_VAR").is_some() { println!("MAP_REFNAMES {} value={} err={:?}", name, raw, err); }
+                    return Err(err);
+                }
             }
         }
         names.retain(|n| local.contains_key(n.as_str()));
         graph.insert(name.as_str(), names);
     }
     // 0 = unvisited, 1 = on stack, 2 = done (iterative DFS).
+    //
+    // CSS Custom Properties Level 1: a custom property whose dependency graph
+    // contains a cycle is invalid at computed-value time; it becomes the
+    // guaranteed-invalid value. Only the properties in the cycle are affected,
+    // the rest of the map still computes. Wikipedia's header relies on this:
+    // `.vector-icon{--font-size-medium:var(--font-size-medium,1rem)}` is a
+    // self-reference, so --font-size-medium is invalid there and every
+    // `var(--font-size-medium,1rem)` falls back to 1rem. Refusing the whole map
+    // would drop unrelated properties and mark the page unsupported.
+    let mut cyclic: std::collections::BTreeSet<&str> = std::collections::BTreeSet::new();
     let mut state: BTreeMap<&str, u8> = BTreeMap::new();
     for &start in graph.keys() {
         if state.get(start).copied().unwrap_or(0) != 0 {
@@ -334,7 +347,21 @@ pub(crate) fn compute_map(parent: &Map, local: &BTreeMap<String, Def>) -> Result
                 }
                 let target = edges[next].as_str();
                 match state.get(target).copied().unwrap_or(0) {
-                    1 => return Err(Fail::Refuse),
+                    1 => {
+                        if std::env::var_os("KOBO_DUMP_VAR").is_some() {
+                            println!("MAP_CYCLE {} -> {}", node, target);
+                        }
+                        let mut record = false;
+                        for (name, _) in &stack {
+                            if *name == target {
+                                record = true;
+                            }
+                            if record {
+                                cyclic.insert(name);
+                            }
+                        }
+                        cyclic.insert(target);
+                    }
                     0 => {
                         state.insert(target, 1);
                         stack.push((target, 0));
@@ -347,8 +374,22 @@ pub(crate) fn compute_map(parent: &Map, local: &BTreeMap<String, Def>) -> Result
             }
         }
     }
-    let mut ctx = Ctx { parent, local, done: BTreeMap::new(), visiting: Vec::new() };
+    let local: BTreeMap<String, Def> = local
+        .iter()
+        .filter(|(name, _)| !cyclic.contains(name.as_str()))
+        .map(|(name, def)| (name.clone(), def.clone()))
+        .collect();
+    let mut ctx = Ctx { parent, local: &local, done: BTreeMap::new(), visiting: Vec::new() };
     let mut map = parent.clone();
+    // A cyclic custom property is invalid at computed-value time on THIS element, which also
+    // stops it inheriting: the parent's value must not survive. Wikipedia's header depends on
+    // this: <header class="no-font-mode-scale"> carries --font-size-medium: 0.875rem, and the
+    // icon span's own --font-size-medium: var(--font-size-medium,1rem) is a self-reference, so
+    // it is invalid there and calc(var(--font-size-medium,1rem) + 4px) must use the 1rem
+    // fallback. Chrome measures 20px; before this it measured 18px through the inherited 14px.
+    for name in &cyclic {
+        map.remove(*name);
+    }
     let names: Vec<String> = local.keys().cloned().collect();
     for name in names {
         match ctx.get(&name)? {
@@ -361,6 +402,7 @@ pub(crate) fn compute_map(parent: &Map, local: &BTreeMap<String, Def>) -> Result
         }
     }
     if map.len() > MAX_PROPS {
+        if std::env::var_os("KOBO_DUMP_VAR").is_some() { println!("MAP_TOO_BIG {} > {}", map.len(), MAX_PROPS); }
         return Err(Fail::Refuse);
     }
     Ok(map)
@@ -482,20 +524,41 @@ mod tests {
     }
 
     #[test]
-    fn cycles_and_unresolvable_custom_values_refuse() {
+    fn cycles_are_invalid_per_property_and_unresolvable_values_still_refuse() {
+        // CSS Custom Properties Level 1: a cycle makes only the properties IN the cycle invalid at
+        // computed-value time; the rest of the map still computes and the page is not refused.
+        // The previous contract refused the whole page on any cycle, which disqualified ordinary
+        // pages: Wikipedia's Vector 2022 header ships
+        // `.vector-icon{--font-size-medium:var(--font-size-medium,1rem)}`.
+        // Decision 2026-12-14: adopt spec-accurate partial invalidation.
         let p = Map::new();
         let cyc = local(&[("--a", Def::Value("var(--b)".into())), ("--b", Def::Value("var(--a)".into()))]);
-        assert_eq!(compute_map(&p, &cyc), Err(Fail::Refuse));
-        let selfref = local(&[("--a", Def::Value("var(--a, 1)".into()))]);
-        assert_eq!(compute_map(&p, &selfref), Err(Fail::Refuse));
-        // Fallback edges count even when the primary value is defined.
+        let m = compute_map(&p, &cyc).unwrap();
+        assert!(!m.contains_key("--a") && !m.contains_key("--b"), "cycle members are invalid");
+        let selfref = local(&[
+            ("--a", Def::Value("var(--a, 1)".into())),
+            ("--b", Def::Value("2".into())),
+        ]);
+        let m = compute_map(&p, &selfref).unwrap();
+        assert!(!m.contains_key("--a"), "a self reference is invalid even with a fallback");
+        assert_eq!(m.get("--b").map(String::as_str), Some("2"), "a non-cyclic sibling still computes");
+        // Fallback edges are dependencies too, so these remain cycles; only the members go.
         let fb = local(&[("--x", Def::Value("1".into())), ("--a", Def::Value("var(--x, var(--a))".into()))]);
-        assert_eq!(compute_map(&p, &fb), Err(Fail::Refuse));
-        let fb2 = local(&[("--a", Def::Value("var(--x, var(--b))".into())), ("--b", Def::Value("var(--a)".into())), ("--x", Def::Value("1".into()))]);
-        assert_eq!(compute_map(&p, &fb2), Err(Fail::Refuse));
+        let m = compute_map(&p, &fb).unwrap();
+        assert!(!m.contains_key("--a"));
+        assert_eq!(m.get("--x").map(String::as_str), Some("1"));
+        let fb2 = local(&[
+            ("--a", Def::Value("var(--x, var(--b))".into())),
+            ("--b", Def::Value("var(--a)".into())),
+            ("--x", Def::Value("1".into())),
+        ]);
+        let m = compute_map(&p, &fb2).unwrap();
+        assert!(!m.contains_key("--a") && !m.contains_key("--b"));
+        assert_eq!(m.get("--x").map(String::as_str), Some("1"));
         // A diamond is not a cycle.
         let dia = local(&[("--a", Def::Value("1".into())), ("--b", Def::Value("var(--a)".into())), ("--c", Def::Value("var(--a) var(--b)".into()))]);
         assert!(compute_map(&p, &dia).is_ok());
+        // Unresolvable values that are NOT cycles keep refusing exactly as before.
         let missing = local(&[("--a", Def::Value("var(--zz)".into()))]);
         assert_eq!(compute_map(&p, &missing), Err(Fail::Refuse));
         assert_eq!(classify("revert"), Err(Fail::Refuse));
