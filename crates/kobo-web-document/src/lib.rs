@@ -901,6 +901,11 @@ fn parse_style_tree_in(
         tree.unsupported = true;
     }
     tree.diagnostics.prepend(&diagnostics);
+    // An inert loss is counted but does not move the status: nothing that affects the render was
+    // lost, so the page stays COMPLETE and the count says what was thrown away on the way. This is
+    // only safe because "inert" is decided at selector level; a substring mention would make the
+    // claim false and hide a real difference.
+    diagnostics.inert_attribute_drops = inert_drops;
     // `truncated` means one thing now: the input was cut off. A dropped attribute or text is a
     // modelling shortfall on a document we did see, and its own reason carries that.
     let _ = dropped;

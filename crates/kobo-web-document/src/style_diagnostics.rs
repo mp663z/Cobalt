@@ -144,6 +144,10 @@ pub struct StyleDiagnostics {
     /// behaves as `unset` and the page still renders. Counted explicitly so the path is visible in
     /// the evidence instead of arriving as a page that quietly became supported.
     pub unresolved_var_invalidated_declarations: usize,
+    /// Attribute values dropped as provably inert (an unreferenced `data-*` value). Counted, not a
+    /// status change: nothing that affects the render was lost, and the count still answers "what
+    /// did you throw away".
+    pub inert_attribute_drops: usize,
 }
 impl StyleDiagnostics {
     /// Derived, never stored: the worst state any recorded reason implies. Because it is derived,

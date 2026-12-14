@@ -1,4 +1,10 @@
 //! Page view: an over-long `data-*` value is an inert loss only when no sheet
+//! Attribute loss is either a status or a count, and which one it is depends on whether the loss can
+//! affect the render. A loss the stylesheet actually mentions makes the page APPROXIMATE with its
+//! DroppedAttributes count. A provably inert `data-*` loss leaves the page COMPLETE and shows up in
+//! `inert_attribute_drops`, so "what did you throw away" has an answer without claiming the render
+//! is imperfect. `truncated` used to carry both meanings, which reported a modelling shortfall as a
+//! document we never fully saw.
 //! or inline style mentions that attribute name. Everything else still refuses.
 use kobo_web_document::{Limits, MediaContext, SupplyBudget};
 fn page(sheet: &str, attrs: &str) -> kobo_web_document::style_tree::StyleTree {
@@ -24,30 +30,37 @@ fn name_prefix_of_a_longer_referenced_name_is_still_inert() {
 fn referenced_data_attr_loss_still_refuses() {
     for sheet in ["span[data-mw]{color:red}", "span[DATA-MW=a]{color:red}", ".a:not([data-mw]){color:red}", "p{content:attr(data-mw)}"] {
         let t = page(sheet, &format!("data-mw='{}'", big()));
-        assert!(t.truncated, "{sheet}");
+        // A sheet that mentions the attribute makes the loss real rather than inert, so it is a
+        // status: APPROXIMATE with the DroppedAttributes count, not a cut-off input.
+        assert_eq!(
+            t.status(),
+            kobo_web_document::style_diagnostics::RenderStatus::Approximate,
+            "{sheet}"
+        );
+        assert_eq!(t.diagnostics.inert_attribute_drops, 0, "not inert: {sheet}");
     }
 }
 #[test]
 fn non_data_oversize_and_count_cap_still_refuse() {
-    assert!(page("p{color:red}", &format!("title='{}'", big())).truncated);
-    assert!(page("p{color:red}", &format!("class='{}'", big())).truncated);
+    assert_eq!(page("p{color:red}", &format!("title='{}'", big())).status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);
+    assert_eq!(page("p{color:red}", &format!("class='{}'", big())).status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);
     let many: String = (0..40).map(|i| format!("data-n{i}=a ")).collect();
-    assert!(page("p{color:red}", &many).truncated);
+    assert_eq!(page("p{color:red}", &many).status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);
 }
 #[test]
 fn default_entry_is_unchanged() {
     let html = format!("<!doctype html><span data-mw='{}'>x</span>", big());
-    assert!(kobo_web_document::parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT).truncated);
+    assert_eq!(kobo_web_document::parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT).status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);
 }
 
 #[test]
 fn escaped_sheet_references_keep_conservative_refusal() {
-    assert!(page(r"span[data-\6dw]{color:red}", &format!("data-mw='{}'", big())).truncated);
+    assert_eq!(page(r"span[data-\6dw]{color:red}", &format!("data-mw='{}'", big())).status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);
 }
 
 #[test]
 fn inline_style_reference_or_escape_prevents_inert_loss() {
     for style in ["content:attr(data-mw)",r"content:attr(data-\6dw)"] {
-        assert!(page("p{color:red}",&format!("data-mw='{}' style='{style}'",big())).truncated);
+        assert_eq!(page("p{color:red}",&format!("data-mw='{}' style='{style}'",big())).status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);
     }
 }
