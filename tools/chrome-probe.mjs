@@ -2,6 +2,7 @@
 // Cross-check a fixture against real Chrome.
 //
 //   node tools/chrome-probe.mjs <file.html> [width] [fills|rects] [--zero-margin] [--select "#a,#b"]
+//   node tools/chrome-probe.mjs <file.html> [width] --screenshot out.png
 //
 // `fills` prints every element with a non-transparent background as
 //   [x, y, width, height, 0xRRGGBB, tag, text, fontSize, fontFamily]
@@ -105,6 +106,26 @@ const expression = mode === 'fills'
       }
       return out;
     })()`;
+
+const shotIndex = argv.indexOf('--screenshot');
+if (shotIndex >= 0) {
+  // The Chrome half of a pixel comparison: a full-page PNG at the probe width, which the engine's
+  // own raster is compared against with /downloads/pdiff.py.
+  const path = argv[shotIndex + 1];
+  const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+  const data = shot.result?.data;
+  if (!data) {
+    console.error('screenshot failed: ' + JSON.stringify(shot));
+    process.exitCode = 1;
+  } else {
+    const { writeFileSync } = await import('node:fs');
+    writeFileSync(path, Buffer.from(data, 'base64'));
+    console.log(JSON.stringify(['screenshot', path, width]));
+  }
+  ws.close();
+  chrome.kill();
+  process.exit();
+}
 
 const response = await send('Runtime.evaluate', { expression, returnByValue: true });
 const value = response.result?.result?.value;

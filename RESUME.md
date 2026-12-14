@@ -72,6 +72,27 @@ Gate: per-property agreement with Chrome at 489px, measured, never asserted. Num
   Inert code that reads as protection is decoration.
 - Do not bulk-rewrite tests without a per-group sentence. Do not pin a test to a half-implemented value.
 
+## Render measurement harness (rebuilt 2026-12-14 22:46)
+
+The old harness lived in /tmp and went with the box. The replacement is in the repo:
+
+```
+cargo run -q -p kobo-browser --example render_page_rgba -- /downloads/pinned-wiki/page.html 489 /tmp/ours.rgba /downloads/pinned-wiki/sheet-0.css /downloads/pinned-wiki/sheet-1.css
+node tools/chrome-probe.mjs /downloads/pinned-wiki/page.html 489 --screenshot /tmp/chrome.png
+python3 /downloads/pdiff.py /tmp/ours.png /tmp/chrome.png 80
+```
+The example prints the render size, the status and the approximation list on stderr, which is where
+`UnmodelledElementDefault: 212` shows up. Modes: `--raw` (no prefilter), `--fold` (prefilter the
+linked sheet at the real width and hand the folded SHEET to the parser - note that
+`prefilter_linked_sheet_for_basic` returns the sheet, not the page).
+
+**NOT YET COMPARABLE to the earlier numbers.** Measured 2026-12-14 22:45: pdiff over the top 80 rows
+gives mean_abs_diff 10.11 with the scrollbar columns and 10.44 without, fraction_over_32 0.063/0.066,
+excluded_placeholder 7100, excluded_scrollbar 1200. The old measurement was 5.65/5.11 with 9,940
+placeholders. But `blocks_painted` here is 224-263 across the three modes against 1,251 in the old run,
+so this is a DIFFERENT pipeline and the numbers must not be read as the picture getting worse.
+Reconcile the pipeline (which entry, which width, both sheets supplied) before any before/after claim.
+
 ## Chrome cross-check harness
 
 `/tmp/cf/cf.mjs` prints background fills (x, y, w, h, colour int, tag, text, font) for every element
