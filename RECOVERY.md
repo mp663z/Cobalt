@@ -811,3 +811,16 @@ Migration, in this order, one step per commit:
    count. The four match-work tests and the attribute-loss family are the first of these.
 4. Only then: the decoded data-URI sheet limit with its own reason code, the derived flag, and the
    Display axis split.
+
+## Migration status (11:53)
+
+The three-state contract is in (28ce90d, 87ae720) and the test migration is in progress. Baseline before the contract
+change was 46 integration failures; removing `truncated` from the sixteen modelling sites exposed 40 more that were
+pinning the old claim (80). Since then: 64 after the `*_external.rs` family, 61 after the attribute-loss family, 56
+after the inert-count split, 53 after the compound assertions in the external family. All counts from complete runs
+of `cargo test -p kobo-web-document`.
+
+Remaining: 43 migrations of the same shape and 10 real questions (flex_basis_proto, flex_nested_basic, flex_row_proto,
+flex_shrink_proto led by the inline-flex sizing that needs the Display axis split; overflow_axes and
+overflow_hidden_bfc on the two-value overflow shorthand; prefilter_ext, css_paint_bridge, css_text_page,
+list_style_none, pseudo_after, source_facts unopened).
