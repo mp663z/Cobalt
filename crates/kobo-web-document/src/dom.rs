@@ -287,7 +287,17 @@ impl Sink {
                     .get()
                     .saturating_add(attribute.value.len())
                     <= res_agg;
-            let exempt = narrow
+            // A data-URI stylesheet href is exempt from the attribute-length cap, always. The sheet's
+            // size is judged by `data_stylesheet::MAX_DATA_SHEET_BYTES`, which is its own question:
+            // base64 expands by four thirds, so a 64 KiB decoded sheet is about 85 KiB encoded and
+            // would otherwise die at the 64 KiB attribute cap before the sheet limit was ever
+            // consulted, leaving that limit unreachable and its reason code never emitted. Every
+            // other attribute stays under the attribute cap.
+            let data_sheet_href = tag == "link"
+                && &*attribute.name.local == "href"
+                && has_data_text_css_prefix(&attribute.value);
+            let exempt = data_sheet_href
+                || narrow
                 || resource
                 || (exempt_cap > 0
                     && matches!(

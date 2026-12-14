@@ -1950,10 +1950,11 @@ pub(crate) fn host_sheet_links_in(
 fn data_admission_reason(error: crate::data_stylesheet::AdmissionError) -> RefusalReason {
     use crate::data_stylesheet::AdmissionError as E;
     match error {
-        // The decoded-sheet limit is its own question, so it gets its own reason rather than being
-        // reported as the generic scanner budget.
-        E::DecodedBudget => RefusalReason::DataSheetBytes,
-        E::EncodedBudget | E::Allocation => RefusalReason::CssScanBudget,
+        // The data-URI sheet limit is its own question, so it gets its own reason rather than the
+        // generic scanner budget. `EncodedBudget` is the same limit checked on the encoded side
+        // before allocating, so it reports the same reason.
+        E::DecodedBudget | E::EncodedBudget => RefusalReason::DataSheetBytes,
+        E::Allocation => RefusalReason::CssScanBudget,
         E::InvalidUtf8 | E::InvalidCssByte => RefusalReason::StylesheetEncoding,
         E::UnsupportedScheme
         | E::UnsupportedMedia
@@ -4625,10 +4626,12 @@ mod tests {
     }
 
     #[test]
-    fn dropped_data_href_keeps_host_supply_path() {
-        // A data: href value over the DOM attribute retention cap is dropped before this arm, so
-        // the link keeps the existing missing host-supply refusal instead of decoding or raising
-        // any cap. The cap is 64 KiB since 2026-12-14, so the fixture is sized above it.
+    fn an_oversize_data_href_is_judged_by_the_sheet_limit_not_the_attribute_cap() {
+        // A data-URI stylesheet href is exempt from the attribute cap, because the sheet's size is a
+        // different question with its own limit: base64 expands by four thirds, so a 64 KiB decoded
+        // sheet is about 85 KiB encoded and would die at the attribute cap before the sheet limit was
+        // ever consulted. This fixture is above both, so the sheet limit is what refuses it, with its
+        // own reason rather than a dropped attribute and a missing sheet.
         let long_href = format!(
             "<link rel=stylesheet href='data:text/css;base64,{}'>",
             // Over MAX_ATTRIBUTE_LEN, which is 64 KiB since 2026-12-14 (measured real pages carry
@@ -4638,46 +4641,34 @@ mod tests {
         );
         let refused = tree(&(long_href + "<p>Text</p>"), &[]);
         assert!(refused.unsupported);
-        assert_eq!(
-            refused.diagnostics.count(RefusalReason::MissingStylesheet),
-            1
-        );
-        assert_eq!(refused.diagnostics.count(RefusalReason::CssMalformed), 0);
+        let all: Vec<_> = RefusalReason::ALL.iter().filter(|r| refused.diagnostics.count(**r) > 0).map(|r| format!("{r:?}={}", refused.diagnostics.count(*r))).collect();
+        assert_eq!(refused.diagnostics.count(RefusalReason::DataSheetBytes), 1, "{all:?}");
+        assert_eq!(refused.diagnostics.count(RefusalReason::MissingStylesheet), 0);
+        assert_eq!(refused.diagnostics.count(RefusalReason::DroppedAttributes), 0);
     }
 
     #[test]
-    fn dropped_href_with_supplied_sheet_is_admitted_under_canonical() {
-        // Canonical behavior pinned BEFORE the supply-budget work: an href
-        // dropped by DOM retention takes the host-supply branch, so a host
-        // sheet supplied at that position IS admitted today (HOST-CLAIMED,
-        // engine-classified as an external link; never promoted to a verified
-        // data: origin). Without a supplied sheet it refuses exactly once.
+    fn an_oversize_data_href_is_never_promoted_to_a_host_sheet() {
+        // The data-URI href is exempt from the attribute cap now, so it is retained and refused on
+        // its own limit rather than dropped. What still holds, and is the point of this test, is
+        // that it never becomes a host-supplied sheet: an oversize inline sheet is a refusal, not an
+        // invitation for the host to supply something else at that position.
         let long_href = format!(
             "<link rel=stylesheet href='data:text/css;base64,{}'>",
-            // Over MAX_ATTRIBUTE_LEN, which is 64 KiB since 2026-12-14 (measured real pages carry
-            // attribute values up to 41 KB). The scenario this pins is unchanged: a value too long
-            // to retain is dropped and the link takes the host-supply branch.
             "QUJD".repeat(22_000)
         );
         let html = long_href + "<p>Text</p>";
         let refused = tree(&html, &[]);
         assert!(refused.unsupported);
-        assert_eq!(
-            refused.diagnostics.count(RefusalReason::MissingStylesheet),
-            1
-        );
+        assert_eq!(refused.diagnostics.count(RefusalReason::DataSheetBytes), 1);
         assert_eq!(refused.host_sheets_claimed, None);
-        let admitted = tree(&html, &[b"p{color:#123456}".to_vec()]);
-        assert!(!admitted.unsupported);
-        assert_eq!(admitted.host_sheets_claimed, Some(1));
+        let supplied = tree(&html, &[b"p{color:#123456}".to_vec()]);
         assert_eq!(
-            admitted.diagnostics.count(RefusalReason::MissingStylesheet),
-            0
+            supplied.diagnostics.count(RefusalReason::DataSheetBytes),
+            1,
+            "the host supply does not stand in for a refused inline sheet"
         );
-        assert_eq!(
-            admitted.diagnostics.count(RefusalReason::StylesheetCount),
-            0
-        );
+        assert_eq!(supplied.host_sheets_claimed, None);
     }
 
     #[test]
