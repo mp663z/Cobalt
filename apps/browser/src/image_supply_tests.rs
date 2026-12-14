@@ -309,6 +309,7 @@ fn paint(html: &str, external: &External) -> (crate::page_mode::PageMode, Vec<u8
         "t",
         &kobo_ui::CLARA_BW_METRICS,
         100,
+        None,
     )
     .expect("page mode");
     let rgb = mode.view.raster_page_rgb(0);
@@ -468,6 +469,7 @@ fn dump_corpus_page_with_external_images() {
             "t",
             &kobo_ui::CLARA_BW_METRICS,
             100,
+            None,
         )
         .expect("page mode");
         let (w, h) = mode.view.screen_device_px();
@@ -619,7 +621,7 @@ fn audit_local_realpage_painter_census() {
     let filtered: Vec<_> = sheets.iter().map(|s| kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&normal, s).0).collect();
     let tree = kobo_web_document::parse_basic_style_tree(&normal, &filtered, &kobo_web_document::Limits::DEFAULT, kobo_web_document::MediaContext::new(430).map(kobo_web_document::MediaContext::with_light_scheme), crate::page_mode::SHEET_BUDGET, None);
     eprintln!("style diagnostics {:?}", tree.diagnostics);
-    let view = crate::page_view::PageView::paint_with_resources(&bytes, &sheets, &External::new(), 430, 500, 2, &face, &face, &mono);
+    let view = crate::page_view::PageView::paint_with_resources(&bytes, &sheets, &External::new(), 430, 500, 2, &face, &face, &mono, None);
     match view {
         Ok(view) => eprintln!("audit stats {:?} fallback={}", view.stats(), view.falls_back_to_reader()),
         Err(error) => eprintln!("audit error {error:?}"),

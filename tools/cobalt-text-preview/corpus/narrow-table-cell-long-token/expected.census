@@ -1,0 +1,4 @@
+width=800 height=178 height_clamped=false blocks=13 text_blocks=6 glyph_runs=6 fills=16 output_truncated=false intake_truncated=false
+skips={}
+approximations={"inline-vertical-align-unmodelled": 8, "table-min-content-overflow": 1}
+images=0

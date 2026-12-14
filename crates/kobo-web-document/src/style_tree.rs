@@ -120,6 +120,10 @@ pub struct StyledNode {
     pub image: Option<ImageFacts>,
     /// HTML cell spans; defaults to (1, 1). Retained for table layout.
     pub table_span: (u32, u32),
+    /// Separated-border spacing in CSS pixels for a `table` element: the HTML default is 2 and a
+    /// presentational `cellspacing` attribute (as Hacker News and most legacy tables set) is
+    /// honoured up to a bounded 32px. Other elements keep 2 and nothing reads them.
+    pub table_cell_spacing: u32,
     /// Text content for a retained #text node.
     pub text: Option<String>,
     pub style: Computed,
@@ -193,7 +197,7 @@ fn block_entries(
 ) -> (Vec<Entry>, bool) {
     let stripped = css::strip_comments(body);
     if !stripped.contains("--") && !custom_props::has_var(&stripped) {
-        let (typed, unknown) = properties_with(body, text_deco, family_bind, em_font, fam);
+        let (typed, unknown) = properties_with(body, text_deco, family_bind, em_font, 16, fam);
         return (
             typed
                 .into_iter()
@@ -256,7 +260,7 @@ fn block_entries(
             ));
         } else {
             let one = format!("{name}:{raw}");
-            let (typed, bad) = properties_with(&one, text_deco, family_bind, em_font, fam);
+            let (typed, bad) = properties_with(&one, text_deco, family_bind, em_font, 16, fam);
             unknown |= bad;
             entries.extend(typed.into_iter().map(|(p, v, i)| Entry::Typed(p, v, i)));
         }
@@ -508,6 +512,7 @@ impl StyleTree {
                     href: None,
                     image: None,
                     table_span: (1, 1),
+                    table_cell_spacing: 2,
                     text: None,
                     style,
                 });
@@ -538,6 +543,7 @@ impl StyleTree {
                     href: None,
                     image: None,
                     table_span: (1, 1),
+                    table_cell_spacing: 2,
                     text: Some(text.clone()),
                     style: inherited,
                 });
@@ -1270,6 +1276,7 @@ impl StyleTree {
                                     text_deco,
                                     family_bind,
                                     ext_selectors,
+                                    root_font_px,
                                     &mut fam,
                                 );
                                 var_refused |= bad;
@@ -1480,6 +1487,13 @@ impl StyleTree {
                             .unwrap_or(1)
                     };
                     (span("colspan"), span("rowspan"))
+                },
+                table_cell_spacing: {
+                    let declared = attrs
+                        .iter()
+                        .find(|(attr, _)| AsRef::<str>::as_ref(&attr) == "cellspacing")
+                        .and_then(|(_, value)| value.trim().parse::<u32>().ok());
+                    declared.map_or(2, |value| value.min(32))
                 },
                 text: None,
                 style,
@@ -2226,7 +2240,7 @@ fn is_px_calc_longhand(name: &str) -> bool {
 
 /// FL44: `calc(<n>px (+|-) <n>px ...)` with whole non-negative px terms and single-space delimiters, folded to `<result>px`.
 /// `None` for anything else, including a negative or overflowing result.
-fn fold_px_calc(value: &str) -> Option<String> {
+fn fold_px_calc(value: &str, root_font_px: u32) -> Option<String> {
     let inner = value.strip_prefix("calc(")?.strip_suffix(')')?;
     let mut total: i64 = 0;
     let mut sign = 1_i64;
@@ -2234,12 +2248,23 @@ fn fold_px_calc(value: &str) -> Option<String> {
     let mut terms = 0;
     for tok in inner.split(' ') {
         if expect_term {
-            let digits = tok.strip_suffix("px")?;
-            if digits.is_empty() || digits.len() > 6 || !digits.bytes().all(|b| b.is_ascii_digit())
-            {
+            // `Npx` as written, or `Nrem` resolved against the root font size (the same rewrite
+            // `normalize_rem` does for a bare `<n>rem`, which cannot see inside a calc).
+            let px = if let Some(digits) = tok.strip_suffix("px") {
+                if digits.is_empty() || digits.len() > 6 || !digits.bytes().all(|b| b.is_ascii_digit())
+                {
+                    return None;
+                }
+                i64::from(digits.parse::<u32>().ok()?)
+            } else if let Some(number) = tok.strip_suffix("rem") {
+                let ten_thousandths = parse_ten_thousandths(number)?;
+                i64::from(ten_thousandths)
+                    .checked_mul(i64::from(root_font_px))?
+                    / 10_000
+            } else {
                 return None;
-            }
-            total += sign * digits.parse::<i64>().ok()?;
+            };
+            total += sign * px;
             terms += 1;
         } else {
             sign = match tok {
@@ -2263,6 +2288,7 @@ pub(crate) fn properties(body: &str) -> (Vec<(Property, Value, bool)>, bool) {
         false,
         false,
         false,
+        16,
         &mut crate::font_family::FamilyTable::new(),
     )
 }
@@ -2277,6 +2303,7 @@ pub(crate) fn properties_with(
     text_deco: bool,
     family_bind: bool,
     em_font: bool,
+    root_font_px: u32,
     fam: &mut crate::font_family::FamilyTable,
 ) -> (Vec<(Property, Value, bool)>, bool) {
     let mut result = Vec::new();
@@ -2295,7 +2322,7 @@ pub(crate) fn properties_with(
         // keep refusing calc.
         let folded_calc;
         let value = if em_font && is_px_calc_longhand(&name) {
-            if let Some(px) = fold_px_calc(value) {
+            if let Some(px) = fold_px_calc(value, root_font_px) {
                 folded_calc = px;
                 folded_calc.as_str()
             } else {
@@ -3712,6 +3739,36 @@ mod tests {
     }
 
     #[test]
+    fn calc_folds_px_and_rem_terms_against_the_root_font_size() {
+        // `calc()` used to fold only all-`px` terms, so any `rem` (or a `var()` whose fallback is
+        // one) refused the whole declaration and the box fell back to its content width. Pinned
+        // through the app entry point, because `from_dom` leaves the calc fold off.
+        let app = |html: &str| {
+            crate::parse_basic_style_tree(
+                html.as_bytes(),
+                &[],
+                &Limits::default(),
+                Some(crate::MediaContext::new(800).unwrap()),
+                SupplyBudget::CANONICAL,
+                None,
+            )
+        };
+        let styled = app(
+            "<style>div{width:calc(10px + 10px)}p{width:calc(1rem + 4px)}span{width:calc(var(--s,1rem) + 4px)}</style><div>a</div><p>b</p><span>c</span>",
+        );
+        for (tag, want) in [("div", "Px(20)"), ("p", "Px(20)"), ("span", "Px(20)")] {
+            let node = styled.nodes.iter().find(|node| node.tag == tag).unwrap();
+            assert_eq!(format!("{:?}", node.style.width), want, "tag {tag}");
+        }
+        // Known gap, pinned so it cannot regress silently: a `rem` inside `calc()` resolves
+        // against the initial 16px, not a styled root, because the fold runs before the root
+        // element is cascaded. Chrome would use 20px here and give 44.
+        let scaled = app("<style>html{font-size:20px}div{width:calc(2rem + 4px)}</style><div>a</div>");
+        let div = scaled.nodes.iter().find(|node| node.tag == "div").unwrap();
+        assert_eq!(format!("{:?}", div.style.width), "Px(36)");
+    }
+
+    #[test]
     fn source_map_binds_duplicate_text_to_same_dom_not_style_indices() {
         let parser = html5ever::parse_document(
             dom::Sink::new(Limits::DEFAULT.max_text_bytes),
@@ -4936,6 +4993,122 @@ mod em_font_size_tests {
                 );
             }
         }
+    }
+
+    fn basic(html: &str) -> StyleTree {
+        crate::parse_basic_style_tree(
+            html.as_bytes(),
+            &[],
+            &Limits::DEFAULT,
+            None,
+            SupplyBudget::CANONICAL,
+            None,
+        )
+    }
+
+    #[test]
+    fn basic_entry_rounds_a_fractional_font_size_instead_of_refusing_it() {
+        // Chrome resolves 10pt to 13.333px and 7pt to 9.333px; the face rasterizes integer
+        // sizes, so the Basic page entry rounds to the nearest pixel and counts it. The exact
+        // entries keep refusing the same pages (font_size 0) - that contract is unchanged.
+        for (css, expected) in [
+            ("font-size:10pt", 13_u32),
+            ("font-size:13.333px", 13),
+            ("font-size:7pt", 9),
+            ("font-size:9.333px", 9),
+            ("font-size:0.9em", 14),
+            ("font-size:1.15em", 18),
+            ("font-size:90%", 14),
+            ("font-size:0.9rem", 14),
+        ] {
+            let html = format!("<!doctype html><p style='{css}'>a</p>");
+            let tree = basic(&html);
+            assert_eq!(size(&tree, "p"), expected, "{css}");
+            assert!(!tree.unsupported, "{css}");
+            let p = tree.nodes.iter().find(|n| n.tag == "p").unwrap();
+            assert!(p.style.font_size_rounded, "{css}");
+            // the default entry keeps its refusal for every fractional form
+            let exact = default(&html);
+            assert_ne!(size(&exact, "p"), expected, "default entry must not round: {css}");
+        }
+        // keywords resolve to exact pixels, so nothing is counted as rounded
+        for (css, expected) in [
+            ("font-size:xx-small", 9_u32),
+            ("font-size:small", 13),
+            ("font-size:medium", 16),
+            ("font-size:large", 18),
+            ("font-size:x-large", 24),
+            ("font-size:larger", 19),
+            ("font-size:smaller", 13),
+        ] {
+            let html = format!("<!doctype html><p style='{css}'>a</p>");
+            let tree = basic(&html);
+            assert_eq!(size(&tree, "p"), expected, "{css}");
+            assert!(!tree.unsupported, "{css}");
+        }
+        // an exact size is untouched and not counted as rounded
+        let exact = basic("<!doctype html><p style='font-size:14px'>a</p>");
+        assert_eq!(size(&exact, "p"), 14);
+        let p = exact.nodes.iter().find(|n| n.tag == "p").unwrap();
+        assert!(!p.style.font_size_rounded);
+    }
+
+    fn basic(html: &str) -> StyleTree {
+        crate::parse_basic_style_tree(
+            html.as_bytes(),
+            &[],
+            &Limits::DEFAULT,
+            None,
+            SupplyBudget::CANONICAL,
+            None,
+        )
+    }
+
+    #[test]
+    fn basic_entry_rounds_a_fractional_font_size_instead_of_refusing_it() {
+        // Chrome resolves 10pt to 13.333px and 7pt to 9.333px; the face rasterizes integer
+        // sizes, so the Basic page entry rounds to the nearest pixel and counts it. The exact
+        // entries keep refusing the same pages (font_size 0) - that contract is unchanged.
+        for (css, expected) in [
+            ("font-size:10pt", 13_u32),
+            ("font-size:13.333px", 13),
+            ("font-size:7pt", 9),
+            ("font-size:9.333px", 9),
+            ("font-size:0.9em", 14),
+            ("font-size:1.15em", 18),
+            ("font-size:90%", 14),
+            ("font-size:0.9rem", 14),
+        ] {
+            let html = format!("<!doctype html><p style='{css}'>a</p>");
+            let tree = basic(&html);
+            assert_eq!(size(&tree, "p"), expected, "{css}");
+            assert!(!tree.unsupported, "{css}");
+            let p = tree.nodes.iter().find(|n| n.tag == "p").unwrap();
+            assert!(p.style.font_size_rounded, "{css}");
+            // the default entry keeps its refusal for every fractional form
+            let exact = default(&html);
+            assert_ne!(size(&exact, "p"), expected, "default entry must not round: {css}");
+        }
+        // keywords resolve to exact pixels, so nothing is counted as rounded
+        for (css, expected) in [
+            ("font-size:xx-small", 9_u32),
+            ("font-size:small", 13),
+            ("font-size:medium", 16),
+            ("font-size:large", 18),
+            ("font-size:x-large", 24),
+            ("font-size:larger", 19),
+            ("font-size:smaller", 13),
+        ] {
+            let html = format!("<!doctype html><p style='{css}'>a</p>");
+            let tree = basic(&html);
+            assert_eq!(size(&tree, "p"), expected, "{css}");
+            assert!(!tree.unsupported, "{css}");
+        }
+        // an exact size is untouched and not counted as rounded
+        let exact = basic("<!doctype html><p style='font-size:14px'>a</p>");
+        assert_eq!(size(&exact, "p"), 14);
+        let p = exact.nodes.iter().find(|n| n.tag == "p").unwrap();
+        assert!(!p.style.font_size_rounded);
     }
 
     #[test]

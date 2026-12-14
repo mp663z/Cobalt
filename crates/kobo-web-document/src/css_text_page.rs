@@ -82,6 +82,13 @@ pub trait FontProvider {
         None
     }
     /// Page-view style hook. Exact paint paths continue to use `advance`.
+    /// Advance in 1/64 px for line layout, unrounded. Defaults to the whole-pixel advance times
+    /// 64; a provider with fractional metrics overrides it so a run's width is the face's width
+    /// rather than the sum of rounded glyphs.
+    fn page_advance_64(&self, character: char, size: u32, bold: bool, italic: bool) -> Option<u32> {
+        self.page_advance(character, size, bold, italic)
+            .map(|whole| whole.saturating_mul(64))
+    }
     fn page_advance(&self, character: char, size: u32, bold: bool, _italic: bool) -> Option<u32> {
         self.advance(character, size, bold)
     }

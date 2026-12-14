@@ -1511,6 +1511,10 @@ mod tests {
                 max_width: Length::Auto,
                 justify_content: JustifyContent::FlexStart,
                 align_items: AlignItems::Stretch,
+                font_size_centipx: None,
+                font_size_rounded: false,
+                font_size_centipx: None,
+                font_size_rounded: false,
                 margin_left: Margin::Px(0),
                 margin_right: Margin::Px(0),
                 margin_top: Margin::Px(0),
@@ -1562,6 +1566,8 @@ mod tests {
             assert_eq!(
                 Computed::cascade(Some(parent), &[declaration]).font_size,
                 expected
+                font_size_centipx: None,
+                font_size_rounded: false,
             );
         }
     }
@@ -1718,12 +1724,16 @@ mod tests {
                     width: Length::Auto,
                     height: Length::Auto,
                     box_sizing: BoxSizing::ContentBox,
+                    font_size_centipx: None,
+                    font_size_rounded: false,
                     flex_grow: 0,
                     flex_shrink: 1,
                     flex_basis: Length::Auto,
                     min_width: Length::Auto,
                     min_height: Length::Auto,
                     overflow_hidden: false,
+                    font_size_centipx: None,
+                    font_size_rounded: false,
                     box_shadow: None,
                     outline_solid: false,
                     outline_width: 3,

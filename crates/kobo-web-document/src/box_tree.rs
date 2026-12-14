@@ -49,6 +49,8 @@ pub struct CssBox {
     /// Replaced-content facts when `kind == BoxKind::Image`.
     pub image: Option<crate::style_tree::ImageFacts>,
     pub table_span: (u32, u32),
+    /// Separated-border spacing from the style tree (HTML default 2).
+    pub table_cell_spacing: u32,
     /// EXPERIMENTAL: a generated `::before`/`::after` box (extended-CSS entry).
     /// Paintable only as the cleared child of the confined float kernel by the
     /// explicit kernel painter.
@@ -617,11 +619,22 @@ impl BoxTree {
     /// sizing, height auto|px, and a px flex base size (flex-basis px, else
     /// px width). Sizes come from the CSS Flexbox 1 sec 9.7 resolution in
     /// `flex_targets`; anything unprovable is refused.
-    fn flex_row_items(&self, container: usize, content_width: u32) -> Option<Vec<(usize, UsedBlockWidth, i64)>> {
+    fn flex_row_items(
+        &self,
+        container: usize,
+        content_width: u32,
+        advance: &mut Option<&mut dyn FnMut(char, u32, bool, Option<crate::computed_style::GenericFamily>) -> Option<u32>>,
+    ) -> Option<Vec<(usize, UsedBlockWidth, i64)>> {
         let node = &self.boxes[container];
+        // A `position:relative` container is still in flow: its own offsets do not change how it
+        // sizes its items, so it is admitted. `absolute`, `fixed` and `sticky` stay refused until
+        // their containing-block rules are modelled.
         if node.kind != BoxKind::Flex
             || node.style.direction != Direction::Ltr
-            || node.style.positioned.position != Position::Static
+            || !matches!(
+                node.style.positioned.position,
+                Position::Static | Position::Relative
+            )
             || node.children.is_empty()
         {
             return None;
@@ -637,13 +650,23 @@ impl BoxTree {
             ) else {
                 return None;
             };
-            if item.kind != BoxKind::Block
+            // A flex item may itself be a flex container (Wikipedia's header nests them), and a
+            // percentage height is a height-pass question, not a width one.
+            if !matches!(item.kind, BoxKind::Block | BoxKind::Flex)
                 || item.style.positioned.position != Position::Static
-                || item.style.box_sizing != BoxSizing::ContentBox
                 || item.style.direction != Direction::Ltr
-                || !matches!(item.style.height, Length::Auto | Length::Px(_))
-                || !matches!(item.style.width, Length::Auto | Length::Px(_))
-                || !matches!(item.style.flex_basis, Length::Auto | Length::Px(_))
+                || !matches!(
+                    item.style.height,
+                    Length::Auto | Length::Px(_) | Length::Percent(_)
+                )
+                || !matches!(
+                    item.style.width,
+                    Length::Auto | Length::Px(_) | Length::Percent(_)
+                )
+                || !matches!(
+                    item.style.flex_basis,
+                    Length::Auto | Length::Px(_) | Length::Percent(_)
+                )
             {
                 return None;
             }
@@ -658,7 +681,7 @@ impl BoxTree {
         let gaps_total = col_gap.checked_mul(i64::try_from(node.children.len().saturating_sub(1)).ok()?)?;
         let avail = i64::from(content_width).checked_sub(gaps_total).filter(|a| *a >= 0)?;
         let avail_u = u32::try_from(avail).ok()?;
-        let targets = self.flex_targets(container, avail_u)?;
+        let targets = self.flex_targets(container, avail_u, advance)?;
         // justify-content: distribute the remaining main-axis free space.
         // Exact integers only (a half or fractional pixel refuses, never rounds);
         // negative free space is only allowed for flex-start (no overflow
@@ -737,6 +760,81 @@ impl BoxTree {
         Some(out)
     }
 
+    /// Content-box intrinsic widths `(min, max)` of a subtree, measured with the caller's glyph
+    /// advances, which receive the text node's generic family so a caller with several faces can
+    /// dispatch. `None` when the subtree holds anything this cannot measure: a percentage or
+    /// positioned box, a replaced image, a table, or nesting deeper than the bound. Callers count
+    /// the refusal; nothing here guesses a width.
+    fn intrinsic_width(
+        &self,
+        index: usize,
+        depth: usize,
+        advance: &mut dyn FnMut(char, u32, bool, Option<crate::computed_style::GenericFamily>) -> Option<u32>,
+    ) -> Option<(i64, i64)> {
+        if depth > 32 {
+            return None;
+        }
+        let node = self.boxes.get(index)?;
+        // An out-of-flow box contributes nothing to an intrinsic width (CSS 2.1 10.3.7, Flexbox 9.2.3).
+        if !matches!(
+            node.style.positioned.position,
+            Position::Static | Position::Relative
+        ) {
+            return Some((0, 0));
+        }
+        let family = node.style.font_family;
+        let bold = node.style.font_weight >= 600;
+        match node.kind {
+            BoxKind::Text => {
+                let text = node.text.as_deref()?;
+                let size = node.style.font_size;
+                let (mut min, mut max, mut word) = (0_i64, 0_i64, 0_i64);
+                for ch in text.chars() {
+                    if ch.is_ascii_whitespace() {
+                        max += i64::from(advance(' ', size, bold, family)?);
+                        min = min.max(word);
+                        word = 0;
+                    } else {
+                        let a = i64::from(advance(ch, size, bold, family)?);
+                        max += a;
+                        word += a;
+                    }
+                }
+                Some((min.max(word), max))
+            }
+            BoxKind::Inline => {
+                let (mut min, mut max) = (0_i64, 0_i64);
+                for &child in &node.children {
+                    let (cmin, cmax) = self.intrinsic_width(child, depth + 1, advance)?;
+                    min = min.saturating_add(cmin);
+                    max = max.saturating_add(cmax);
+                }
+                // An inline box's horizontal padding is part of the line it sits on. Leaving it out
+                // made the personal-tools list 8px narrower than the same face measures.
+                let edges = i64::from(node.style.padding_left) + i64::from(node.style.padding_right);
+                Some((min + edges, max + edges))
+            }
+            BoxKind::Block
+            | BoxKind::ListItem
+            | BoxKind::Flex
+            | BoxKind::InlineBlock
+            | BoxKind::AnonymousBlock => {
+                if !matches!(node.style.width, Length::Auto) {
+                    return None;
+                }
+                let (mut min, mut max) = (0_i64, 0_i64);
+                for &child in &node.children {
+                    let (cmin, cmax) = self.intrinsic_width(child, depth + 1, advance)?;
+                    min = min.max(cmin);
+                    max = max.max(cmax);
+                }
+                let edges = i64::from(node.style.padding_left) + i64::from(node.style.padding_right);
+                Some((min + edges, max + edges))
+            }
+            _ => None,
+        }
+    }
+
     /// Content-box min-content width of a text-free block whose children are
     /// all static blocks with px (or auto, recursive) widths and non-negative
     /// px margins. Anything else (text, inline, flex, percent, auto margins,
@@ -779,9 +877,14 @@ impl BoxTree {
     /// No max-width/height exists, so only min violations occur. Hypothetical
     /// size = max(base, min); min = min(content size suggestion, specified size
     /// suggestion) where the specified suggestion exists only for a px width.
-    fn flex_targets(&self, container: usize, content_width: u32) -> Option<Vec<i64>> {
+    fn flex_targets(
+        &self,
+        container: usize,
+        content_width: u32,
+        mut advance: &mut Option<&mut dyn FnMut(char, u32, bool, Option<crate::computed_style::GenericFamily>) -> Option<u32>>,
+    ) -> Option<Vec<i64>> {
         // art76 scratch (UNADOPTED): known-min rows resolve through flex_units_v2 ExactPx; everything else stays legacy.
-        if let Some(units) = self.flex_targets_units(container, content_width) {
+        if let Some(units) = self.flex_targets_units(container, content_width, advance) {
             use std::sync::atomic::Ordering::Relaxed;
             if units.is_some() { SHADOW_AA.fetch_add(1, Relaxed); } else { SHADOW_AR.fetch_add(1, Relaxed); }
             return units;
@@ -794,7 +897,12 @@ impl BoxTree {
     }
 
     /// Some(result) only when every input is in the modelled family (known min-content, non-negative px margins, px basis); result None = refuse.
-    fn flex_targets_units(&self, container: usize, content_width: u32) -> Option<Option<Vec<i64>>> {
+    fn flex_targets_units(
+        &self,
+        container: usize,
+        content_width: u32,
+        advance: &mut Option<&mut dyn FnMut(char, u32, bool, Option<crate::computed_style::GenericFamily>) -> Option<u32>>,
+    ) -> Option<Option<Vec<i64>>> {
         use crate::flex_units_v2::{resolve, Item, Mode};
         let mut items = Vec::new();
         let mut pads = Vec::new();
@@ -802,20 +910,51 @@ impl BoxTree {
             let s = &self.boxes[i].style;
             let (Margin::Px(ml), Margin::Px(mr)) = (s.margin_left, s.margin_right) else { return None };
             if ml < 0 || mr < 0 { return None }
+            let padb = i64::from(s.padding_left) + i64::from(s.padding_right);
+            let border_box = s.box_sizing == BoxSizing::BorderBox;
+            let resolve_length = |length: Length| -> Option<i64> {
+                let used = match length {
+                    Length::Px(p) => i64::from(p),
+                    // Percentages are hundredths of a percent of the container content width.
+                    Length::Percent(p) => {
+                        i64::from(content_width).checked_mul(i64::from(p))? / 10_000
+                    }
+                    _ => return None,
+                };
+                Some(if border_box { used - padb } else { used })
+            };
+            // An auto-sized item needs its max-content size, which is a text measurement. Without a
+            // measurer the item is refused and counted; it is never given a plausible width.
+            let mut intrinsic = None;
+            let needs_intrinsic = matches!(s.flex_basis, Length::Auto)
+                && matches!(s.width, Length::Auto)
+                || matches!(s.min_width, Length::Auto);
+            if needs_intrinsic {
+                let Some(measure) = advance.as_deref_mut() else {
+                    FLEX_INTRINSIC_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return None;
+                };
+                let Some(measured) = self.intrinsic_width(i, 0, measure) else {
+                    FLEX_INTRINSIC_REFUSED.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    return None;
+                };
+                intrinsic = Some(measured);
+            }
             let b = match (s.flex_basis, s.width) {
-                (Length::Px(p), _) | (Length::Auto, Length::Px(p)) => i64::from(p),
+                (Length::Px(_) | Length::Percent(_), _) => resolve_length(s.flex_basis)?,
+                (Length::Auto, Length::Px(_) | Length::Percent(_)) => resolve_length(s.width)?,
+                (Length::Auto, Length::Auto) => intrinsic.map(|(_, max)| max)?,
                 _ => return None,
             };
             let maxw = match s.max_width { Length::Px(p) => Some(i64::from(p)), _ => None };
             let m = match s.min_width {
                 Length::Px(p) => i64::from(p),
                 _ => {
-                    let c = self.flex_min_content(i, 0)?;
+                    let c = intrinsic.map_or_else(|| self.flex_min_content(i, 0), |(min, _)| Some(min))?;
                     let c = match s.width { Length::Px(w) => c.min(i64::from(w)), _ => c };
                     maxw.map_or(c, |mx| c.min(mx))
                 }
             };
-            let padb = i64::from(s.padding_left) + i64::from(s.padding_right);
             pads.push(padb);
             items.push(Item { base: b * 64, min: m * 64, max: maxw.map(|x| x * 64), grow: s.flex_grow as u32, shrink: s.flex_shrink as u32, padb: padb * 64, ml: i64::from(ml) * 64, mr: i64::from(mr) * 64 });
         }
@@ -2078,6 +2217,19 @@ impl WidthPass {
     /// its descendants' containing width as well.
     #[must_use]
     pub fn from_boxes(tree: &BoxTree, viewport_width: u32) -> Self {
+        Self::from_boxes_with_measurer(tree, viewport_width, None)
+    }
+
+    /// Like [`Self::from_boxes`], with glyph advances so a flex item whose width is auto can be
+    /// given its intrinsic size. Without a measurer such an item is refused and counted in
+    /// [`flex_intrinsic_refusals`]; no width is guessed either way.
+    #[must_use]
+    pub fn from_boxes_with_measurer(
+        tree: &BoxTree,
+        viewport_width: u32,
+        advance: Option<&mut dyn FnMut(char, u32, bool, Option<crate::computed_style::GenericFamily>) -> Option<u32>>,
+    ) -> Self {
+        let mut advance = advance;
         let mut result = Self {
             widths: vec![None; tree.boxes.len()],
             content_x: vec![None; tree.boxes.len()],
@@ -2252,9 +2404,12 @@ impl WidthPass {
                     };
                     result.content_x[index] = x;
                     if node.kind == BoxKind::Flex {
-                        let items = width
-                            .zip(x)
-                            .and_then(|(w, x)| tree.flex_row_items(index, w.content).map(|i| (i, x)));
+                        let items = match width.zip(x) {
+                            Some((w, x)) => tree
+                                .flex_row_items(index, w.content, &mut advance)
+                                .map(|i| (i, x)),
+                            None => None,
+                        };
                         if let Some((items, x)) = items {
                             for (item, used, offset) in items {
                                 result.widths[item] = Some(used);
@@ -2940,6 +3095,7 @@ impl BoxTree {
                 },
                 image: node.image.clone(),
                 table_span: node.table_span,
+                table_cell_spacing: node.table_cell_spacing,
                 // Same generated-box paint confinement for both pseudo families:
                 // kernel-cleared only, by the explicit kernel painter.
                 generated: node.tag == "::after" || node.tag == "::before",
@@ -2995,6 +3151,7 @@ impl BoxTree {
                         text: Some(alt),
                         image: None,
                         table_span: (1, 1),
+                        table_cell_spacing: 2,
                         generated: false,
                     });
                     tree.boxes[index].children.push(alt_index);
@@ -3307,6 +3464,7 @@ impl BoxTree {
             text: None,
             image: None,
             table_span: (1, 1),
+            table_cell_spacing: 2,
             generated: false,
         });
         self.boxes[parent].children.push(index);
@@ -4110,6 +4268,16 @@ impl PageTextLayout {
         }
         any.then_some(Self { blocks })
     }
+}
+
+/// Flex items whose size needed intrinsic text measurement while the width pass had no measurer.
+/// A counted refusal, never a guessed width.
+pub static FLEX_INTRINSIC_REFUSED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+
+/// How many flex items have been refused for lack of a text measurer since process start.
+#[must_use]
+pub fn flex_intrinsic_refusals() -> u32 {
+    FLEX_INTRINSIC_REFUSED.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 pub static SHADOW_AA: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);

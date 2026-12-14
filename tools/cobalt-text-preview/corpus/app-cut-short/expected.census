@@ -1,0 +1,4 @@
+width=800 height=6506 height_clamped=false blocks=426 text_blocks=175 glyph_runs=1052 fills=4 output_truncated=false intake_truncated=false
+skips={}
+approximations={"border-side": 4, "margin-collapse-adjacent": 4, "missing-glyph-placeholder": 24}
+images=0

@@ -25,7 +25,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::box_tree::{BoxKind, BoxTree, WidthPass};
-use crate::computed_style::{Length, Margin};
+use crate::computed_style::{GenericFamily, Length, Margin};
 use crate::css_text_page::FontProvider;
 use crate::display_list::{Command, Rect, Rgb, Source};
 
@@ -66,6 +66,22 @@ impl PartialStats {
         self.skips.is_empty() && !self.output_truncated
     }
 }
+
+/// The `normal` line-height strut: the selected face's own metrics at this size (ascent +
+/// descent + lineGap, the same quantity Chrome uses for `line-height: normal`), falling back to
+/// the engine's historical font-size + 4px when the provider cannot prove them.
+fn natural_strut<F: FontProvider>(
+    face: &F,
+    size: u32,
+    weight: u16,
+    style: crate::computed_style::FontStyle,
+) -> u32 {
+    let bold = weight >= 600;
+    let italic = style != crate::computed_style::FontStyle::Normal;
+    face.page_character_metrics('x', size, bold, italic)
+        .map_or(size.saturating_add(4), |metrics| metrics.height.max(1))
+}
+
 
 fn rgb(color: u32) -> Rgb {
     Rgb(
@@ -257,7 +273,13 @@ impl<'a, F: FontProvider> Painter<'a, F> {
         }
         let mut mixed_color = false;
         let mut runs: Vec<crate::basic_text_paint::Run> = Vec::new();
-        let mut stack: Vec<usize> = children.iter().rev().copied().collect();
+        // Node visits and the close markers that apply an inline element's trailing spacing to
+        // the last run of its subtree.
+        enum Visit {
+            Node(usize),
+            Close(usize, u32),
+        }
+        let mut stack: Vec<Visit> = children.iter().rev().map(|&c| Visit::Node(c)).collect();
         let mut visited = 0usize;
         // Inline chip gates: count each gated inline once per block paint.
         let mut chip_bordered_seen: std::collections::HashSet<usize> =
@@ -266,7 +288,21 @@ impl<'a, F: FontProvider> Painter<'a, F> {
             std::collections::HashSet::new();
         let mut chip_bordered = 0u32;
         let mut chip_nested = 0u32;
-        while let Some(index) = stack.pop() {
+        while let Some(visit) = stack.pop() {
+            let index = match visit {
+                Visit::Node(index) => index,
+                Visit::Close(from, trail) => {
+                    // The trailing advance belongs to the last run this inline emitted.
+                    if trail > 0 && runs.len() > from {
+                        let last = runs.len() - 1;
+                        match runs[last].10 {
+                            Some((lead, existing)) => runs[last].10 = Some((lead, existing.max(trail))),
+                            None => runs[last].10 = Some((0, trail)),
+                        }
+                    }
+                    continue;
+                }
+            };
             visited += 1;
             if visited > 4096 || runs.len() >= 4096 {
                 return Err("bounded");
@@ -332,11 +368,41 @@ impl<'a, F: FontProvider> Painter<'a, F> {
                         scopes,
                         chip_bg,
                         node.style.font_family,
+                        None,
                     ));
                 }
                 BoxKind::Inline => {
+                    let px = |m: crate::computed_style::Margin| match m {
+                        crate::computed_style::Margin::Px(v) => u32::try_from(v).unwrap_or(0),
+                        _ => 0,
+                    };
+                    // A chip (opaque inline background) already paints its padding through the
+                    // chip path, so only its margins are added here; anything else contributes
+                    // both, as CSS 2.1 8.3/8.4 do for inline boxes.
+                    let chip = node.style.used_background_color().is_some();
+                    let pad = |v: u32| if chip { 0 } else { v };
+                    let lead = px(node.style.margin_left).saturating_add(pad(node.style.padding_left));
+                    let trail = px(node.style.margin_right).saturating_add(pad(node.style.padding_right));
+                    if lead > 0 || trail > 0 {
+                        self.stats.approx("inline-horizontal-spacing");
+                        if lead > 0 {
+                            // The leading advance belongs to the space before this inline, so it
+                            // rides on the previous run's trailing advance. An inline that opens
+                            // the block has no previous run to carry it: that case is counted and
+                            // dropped rather than shifting every later line.
+                            if let Some(last) = runs.last_mut() {
+                                match last.10 {
+                                    Some((l, t)) => last.10 = Some((l, t.saturating_add(lead))),
+                                    None => last.10 = Some((0, lead)),
+                                }
+                            } else {
+                                self.stats.approx("inline-leading-spacing-unmodelled");
+                            }
+                        }
+                        stack.push(Visit::Close(runs.len(), trail));
+                    }
                     for &c in node.children.iter().rev() {
-                        stack.push(c);
+                        stack.push(Visit::Node(c));
                     }
                 }
                 _ => return Err("other-kind"),
@@ -374,7 +440,7 @@ impl<'a, F: FontProvider> Painter<'a, F> {
             .collect_runs_of(&self.tree.boxes[index].children, color)
             .ok()?;
         let mut total = 0i64;
-        for (text, bold, _, rsize, _, _, _, _, _, _) in &runs {
+        for (text, bold, _, rsize, _, _, _, _, _, _, _) in &runs {
             let sz = if *rsize == 0 { size } else { *rsize };
             // Estimate only: non-folding text (wiki LRM marks, emoji)
             // and glyphs without an advance charge half an em per char
@@ -2940,7 +3006,20 @@ pub fn paint_basic_page_families<F: FontProvider>(
     if tree.roots.len() != 1 || tree.roots[0] >= tree.boxes.len() {
         return Err("root");
     }
-    let widths = WidthPass::from_boxes(tree, viewport_width);
+    // Glyph advances let a flex item whose width is auto take its intrinsic size. Without them such
+    // an item is refused and counted, never guessed; see box_tree::flex_intrinsic_refusals.
+    let mut measure = |character: char,
+                       size: u32,
+                       bold: bool,
+                       family: Option<GenericFamily>| {
+        let face = match family {
+            Some(GenericFamily::SansSerif) => sans,
+            Some(GenericFamily::Monospace) => mono,
+            _ => serif,
+        };
+        face.advance(character, size, bold)
+    };
+    let widths = WidthPass::from_boxes_with_measurer(tree, viewport_width, Some(&mut measure));
     let mut painter = Painter {
         tree,
         font: serif,
@@ -3014,7 +3093,13 @@ pub fn paint_basic_page(
     if tree.roots.len() != 1 || tree.roots[0] >= tree.boxes.len() {
         return Err("root");
     }
-    let widths = WidthPass::from_boxes(tree, viewport_width);
+    let mut measure = |character: char,
+                       size: u32,
+                       bold: bool,
+                       _family: Option<GenericFamily>| {
+        font.advance(character, size, bold)
+    };
+    let widths = WidthPass::from_boxes_with_measurer(tree, viewport_width, Some(&mut measure));
     let mut painter = Painter {
         tree,
         font,

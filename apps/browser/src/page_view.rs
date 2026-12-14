@@ -113,6 +113,10 @@ impl PageFontAdapter {
 }
 
 impl FontProvider for PageFontAdapter {
+    fn page_advance_64(&self, character: char, size: u32, bold: bool, italic: bool) -> Option<u32> {
+        self.session.advance_64(character, size, bold, italic)
+    }
+
     fn page_advance(&self, character: char, size: u32, bold: bool, italic: bool) -> Option<u32> {
         self.session.advance(character, size, bold, italic)
     }
@@ -217,6 +221,19 @@ pub(crate) struct PageView {
     cuts: Vec<u32>,
 }
 
+/// Snapshot guarantees for the Page view. The unfocused-capture guarantee is only sound for a
+/// fragment-free address (a fragment can focus a `tabindex=-1` target on navigation), so it is
+/// asserted only then; the engine voids it by itself when the document carries `autofocus`.
+fn page_snapshot(base: Option<&kobo_web_document::Url>) -> Option<kobo_web_document::SnapshotState> {
+    let base = base?;
+    base.fragment().is_none().then_some(kobo_web_document::SnapshotState {
+        history: None,
+        input: None,
+        focus: Some(kobo_web_document::FocusState::UnfocusedInitial),
+        target: None,
+    })
+}
+
 impl PageView {
     /// Paints `bytes` (already fetched; linked sheets the caller already
     /// holds are passed in) at `css_width` and cuts the column into
@@ -239,6 +256,7 @@ impl PageView {
             serif,
             sans,
             mono,
+            None,
         )
     }
 
@@ -255,6 +273,7 @@ impl PageView {
         serif: &F,
         sans: &F,
         mono: &F,
+        base: Option<&kobo_web_document::Url>,
     ) -> Result<Self, &'static str> {
         Self::paint_with_resources(
             bytes,
@@ -266,6 +285,7 @@ impl PageView {
             serif,
             sans,
             mono,
+            base,
         )
     }
 
@@ -292,7 +312,7 @@ impl PageView {
             .iter()
             .map(|sheet| kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&bytes, sheet).0)
             .collect();
-        let tree = parse_basic_style_tree(&bytes, &sheets, &limits, Some(media), crate::page_mode::SHEET_BUDGET, None);
+        let tree = parse_basic_style_tree(&bytes, &sheets, &limits, Some(media), crate::page_mode::SHEET_BUDGET, page_snapshot(Some(base)).as_ref());
         let mut seen = std::collections::BTreeSet::new();
         let mut out = Vec::new();
         // StyleTree parents precede their children. Keep inherited display:none
@@ -347,6 +367,7 @@ impl PageView {
         serif: &F,
         sans: &F,
         mono: &F,
+        base: Option<&kobo_web_document::Url>,
     ) -> Result<Self, &'static str> {
         if css_width == 0 || page_height_css == 0 || scale == 0 {
             return Err("viewport");
@@ -366,7 +387,7 @@ impl PageView {
                 kobo_web_document::basic_page::prefilter_linked_sheet_for_basic(&bytes, sheet).0
             })
             .collect();
-        let mut tree = parse_basic_style_tree(&bytes, &sheets, &limits, Some(media), budget, None);
+        let mut tree = parse_basic_style_tree(&bytes, &sheets, &limits, Some(media), budget, page_snapshot(base).as_ref());
         crate::page_images::size_external(&mut tree, external);
         // Incomplete intake cannot become a publishable page. In particular,
         // do not lay out a long unstyled column while its CSS is still pending.
@@ -1762,7 +1783,7 @@ mod tests {
       let mut data=Vec::new();let pixel=image::RgbaImage::from_raw(1,1,vec![255,0,0,128]).unwrap();image::DynamicImage::ImageRgba8(pixel).write_to(&mut std::io::Cursor::new(&mut data),image::ImageFormat::Png).unwrap();
       let html=br##"<style>body{margin:0}div{width:30px;height:30px;background-color:#0000ff;background-repeat:no-repeat}.a{background-image:url('/icon.svg')}.b{background-image:url('/alpha.png')}</style><div class=a></div><div class=b></div>"##;
       let mut external=crate::page_images::External::new();external.insert("/icon.svg".into(),svg.to_vec());external.insert("/alpha.png".into(),data);
-      let view=PageView::paint_with_resources(html,&[],&external,80,100,2,&face,&face,&face).unwrap();assert_eq!(view.bg_bitmaps.len(),2);let rgb=view.raster_page_rgb(0);assert!(rgb.chunks_exact(3).any(|p|p==[0,100,0]));assert!(rgb.chunks_exact(3).any(|p|p[0]>=127&&p[0]<=129&&p[1]==0&&p[2]>=126&&p[2]<=128));
+      let view=PageView::paint_with_resources(html,&[],&external,80,100,2,&face,&face,&face,None).unwrap();assert_eq!(view.bg_bitmaps.len(),2);let rgb=view.raster_page_rgb(0);assert!(rgb.chunks_exact(3).any(|p|p==[0,100,0]));assert!(rgb.chunks_exact(3).any(|p|p[0]>=127&&p[0]<=129&&p[1]==0&&p[2]>=126&&p[2]<=128));
       let sources=PageView::external_image_sources(html,&[],80,&kobo_web_document::Url::parse("https://example.org/page").unwrap(),16);assert_eq!(sources.len(),2);assert_eq!(sources[0].0,"/icon.svg");
     }
     fn test_base64(bytes: &[u8]) -> String {

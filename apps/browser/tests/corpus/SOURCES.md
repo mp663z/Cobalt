@@ -26,3 +26,24 @@ Two bad pages are made from these, not fetched:
 
 Hacker News was fetched too but is not included: its content has no licence
 that allows copying it here.
+
+## Authored pages
+
+Three pages here were written for this corpus rather than fetched. Each one
+freezes a shape that the fetched pages did not exercise, and each was checked
+against Chrome 160 rendering the same bytes at 800px with scripts and network
+off before its expected reading was blessed.
+
+- `narrow-box-overwide-word.html`: a 40px box holding one word wider than the
+  box, a 60px box holding two words, and a 60px box holding one. Chrome paints
+  the overwide word on a single line that overflows the box (137px of ink in a
+  40px box) and breaks the two-word box at the space. Our breaker used to split
+  the overwide word across four lines; this page makes that a red corpus.
+- `skip-link-idiom.html`: a skip link hidden by `:not(:focus)`, the way
+  Wikipedia hides "Jump to content". Chrome paints two paragraphs and no link.
+  A cascade that cannot resolve the state pseudo paints the link and this page
+  goes red.
+- `narrow-table-cell-long-token.html`: a fixed-layout table whose 60px key cell
+  sits next to a cell holding a 45-character token. Chrome keeps each row at one
+  line with the token overflowing its cell; the table does not grow and the rows
+  do not gain lines.

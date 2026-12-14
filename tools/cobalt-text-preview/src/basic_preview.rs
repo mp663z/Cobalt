@@ -124,12 +124,14 @@ pub fn prepare(
     };
     // Static capture contract: a fresh profile with no prior navigation, so
     // every href-present hyperlink is unvisited (`:link` matches) and none is
-    // visited (`:visited` never matches). No hover/active/focus/target
-    // guarantee is asserted; those families keep failing closed.
+    // visited (`:visited` never matches), and a capture URL with no fragment
+    // and no input, so nothing is focused and `:not(:focus)` holds. The engine
+    // voids the focus guarantee itself when the document carries `autofocus`.
+    // Hover/active/target keep failing closed.
     let snapshot = SnapshotState {
         history: Some(HistoryState::FreshNoHistory),
         input: None,
-        focus: None,
+        focus: Some(kobo_web_document::FocusState::UnfocusedInitial),
         target: None,
     };
     let style = parse_basic_style_tree(
@@ -296,6 +298,9 @@ impl FontProvider for PageFace {
     }
     fn has_glyph(&self, ch: char, bold: bool) -> Option<bool> {
         Some(self.0.has_glyph(ch, bold, false))
+    }
+    fn page_advance_64(&self, ch: char, size: u32, bold: bool, italic: bool) -> Option<u32> {
+        self.0.advance_64(ch, size, bold, italic)
     }
     fn advance(&self, ch: char, size: u32, bold: bool) -> Option<u32> {
         self.0.advance(ch, size, bold, false)

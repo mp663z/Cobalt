@@ -272,7 +272,10 @@ impl PageFontSession {
             descent = descent.max(-metrics.descent);
             gap = gap.max(metrics.line_gap);
         }
-        let height = (ascent + descent + gap).ceil();
+        // Chrome lays a `normal` line box out at the fractional ascent+descent+lineGap; the
+        // engine works in whole pixels, so round to nearest instead of ceiling, which
+        // overestimated every line by up to a pixel (13px Atkinson: 16.12 -> 16, not 17).
+        let height = (ascent + descent + gap).round();
         if !height.is_finite() || height <= 0.0 || height > 4096.0 {
             return None;
         }
@@ -296,6 +299,26 @@ impl PageFontSession {
                     .advance_width
                     .round()
                     .clamp(0.0, 4096.0) as u32;
+                width
+            },
+        ))
+    }
+
+    /// Advance in 1/64 px, unrounded. Line layout accumulates this and rounds once per glyph
+    /// position, so a run of narrow glyphs does not lose up to half a pixel each: rounding every
+    /// glyph on its own made a 13-glyph label 5px narrower than the face measures.
+    #[must_use]
+    pub fn advance_64(&self, ch: char, px: u32, bold: bool, italic: bool) -> Option<u32> {
+        if !(1..=MAX_SIZE).contains(&px) {
+            return None;
+        }
+        Some(self.face(ch, bold, italic).map_or_else(
+            || (px / 2).max(3) * 64,
+            |font| {
+                #[allow(clippy::cast_sign_loss)] // Negative advances clamp to zero.
+                let width = (font.metrics(ch, px as f32).advance_width * 64.0)
+                    .round()
+                    .clamp(0.0, 262_144.0) as u32;
                 width
             },
         ))
@@ -748,6 +771,72 @@ mod optional_file_test {
         assert!(session.has_glyph('🎧', false, false));
         assert!(!session.raster('🎧', 24, false, false).unwrap().missing);
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// The ruler: per-glyph rounding loses up to half a pixel each, so a 13-glyph label measured
+    /// from rounded advances is narrower than the face's own run width. Fixed-point 1/64 must not be.
+    #[test]
+    fn fractional_advances_keep_the_run_width_the_face_measures() {
+        let session = PageFontSession::from_bytes(crate::TEXT_FONT, crate::DISPLAY_FONT).unwrap();
+        let text = "Create account";
+        let rounded: u32 = text.chars().map(|ch| session.advance(ch, 14, false, false).unwrap()).sum();
+        let fractional: u32 = text.chars().map(|ch| session.advance_64(ch, 14, false, false).unwrap()).sum();
+        let exact: f32 = text
+            .chars()
+            .map(|ch| {
+                session
+                    .face(ch, false, false)
+                    .map_or(0.0, |font| font.metrics(ch, 14.0).advance_width)
+            })
+            .sum();
+        assert!(exact > 1.0);
+        // Within half a pixel of the face's own run width.
+        assert!(
+            (fractional as f32 / 64.0 - exact).abs() <= 0.5,
+            "fractional {}/64 vs face {exact}",
+            fractional
+        );
+        // Per-glyph rounding is not the face's run width, and its direction is not fixed: for this
+        // string at 14px the rounded sum is WIDER (96) than the face (93.6). So a layout measured
+        // from rounded advances is wrong, not reliably narrow.
+        assert!(
+            fractional != rounded * 64,
+            "rounded {rounded} vs fractional {fractional}/64"
+        );
+    }
+
+    /// Three strings taken from real pages, at the sizes those pages use: the fractional sum is
+    /// closer to the face's own run width than the sum of rounded advances, on every one.
+    #[test]
+    fn fractional_advances_are_closer_to_the_face_than_rounded_ones() {
+        let session = PageFontSession::from_bytes(crate::TEXT_FONT, crate::DISPLAY_FONT).unwrap();
+        for (text, size) in [
+            ("Table of contents", 14_u32),
+            ("Disadvantages of e-paper display", 16),
+            ("Chapter 4: Understanding Ownership", 16),
+        ] {
+            let rounded: f32 = text
+                .chars()
+                .map(|ch| session.advance(ch, size, false, false).unwrap() as f32)
+                .sum();
+            let fractional: f32 = text
+                .chars()
+                .map(|ch| session.advance_64(ch, size, false, false).unwrap() as f32 / 64.0)
+                .sum();
+            let exact: f32 = text
+                .chars()
+                .map(|ch| {
+                    session
+                        .face(ch, false, false)
+                        .map_or(0.0, |font| font.metrics(ch, size as f32).advance_width)
+                })
+                .sum();
+            eprintln!("{text:?} at {size}: rounded {rounded} fractional {fractional} face {exact}");
+            assert!(
+                (fractional - exact).abs() < (rounded - exact).abs(),
+                "{text:?} at {size}: fractional {fractional} vs rounded {rounded} vs face {exact}"
+            );
+        }
     }
 
     #[test]

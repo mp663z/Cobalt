@@ -552,14 +552,16 @@ impl<F: FontProvider> Painter<'_, F> {
                     .saturating_sub(width_edges),
             ),
         };
-        // Default HTML separated-border spacing is 2px on each axis. Author
-        // spacing/collapsing declarations remain refused by the style census.
+        // Separated-border spacing on each axis: the HTML default is 2px, and a presentational
+        // `cellspacing` attribute (Hacker News and most legacy tables) replaces it. Author
+        // `border-spacing`/`border-collapse` declarations remain refused by the style census.
+        let spacing = i64::from(self.tree.boxes[table].table_cell_spacing);
         let columns = automatic_columns(
             count,
             &cells,
             available.saturating_sub(width_edges),
             specified,
-            2,
+            u32::try_from(spacing).unwrap_or(2),
         )
         .map_err(|_| "table-column-sizing")?;
         if columns.overflows {
@@ -637,13 +639,13 @@ impl<F: FontProvider> Painter<'_, F> {
         }
         let top = top + caption_height;
         let entry = commands.len();
-        let mut y = top + i64::from(style.padding_top) + 2;
+        let mut y = top + i64::from(style.padding_top) + spacing;
         let mut group_extents: Vec<(usize, i64, i64)> = Vec::new();
         let mut first_row_baseline=None;
         let mut alignment_fallback=false;
         for (row_number, row) in grid.iter().enumerate() {
             let row_entry = commands.len();
-            let mut cell_x = grid_x + 2;
+            let mut cell_x = grid_x + spacing;
             // CSS 2.2 17.5.3: an authored row height is a minimum,
             // alongside cell heights and the space needed by their content.
             // Percentage row heights remain undefined here and do not impose
@@ -743,7 +745,7 @@ impl<F: FontProvider> Painter<'_, F> {
                 }
                 height = height.max(natural.max(declared).max(minimum));
                 painted_cells.push((cell, cell_x, width, ink, block_cell,natural,baseline));
-                cell_x += i64::from(width) + 2;
+                cell_x += i64::from(width) + spacing;
             }
             // Inline-content cells expose their actual first-line baseline.
             let row_baseline=painted_cells.iter().filter_map(|(cell,_,_,_,_,_,baseline)|
@@ -846,7 +848,7 @@ impl<F: FontProvider> Painter<'_, F> {
                     group_extents.push((group, y, y + height));
                 }
             }
-            y += height + 2;
+            y += height + spacing;
         }
         for (group, group_top, group_bottom) in group_extents.into_iter().rev() {
             let node = &self.tree.boxes[group];

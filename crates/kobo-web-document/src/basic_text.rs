@@ -15,8 +15,16 @@ const MAX_LINES: u32 = 65_536;
 ///
 /// # Errors
 /// Rejects zero width, missing advances, overflow and bounded-output limits.
+/// Place runs with glyph advances supplied in 1/64 px, rounding only where a glyph position is
+/// stored. Per-glyph rounding of whole-pixel advances makes a run's width the sum of rounded
+/// advances rather than the face's own width, and it errs in either direction; see
+/// `PageFontSession::advance_64`. Line breaking is decided in 1/64, so a line that fits in 93.6px
+/// does not wrap because thirteen glyphs each gained or lost a fraction.
+///
+/// # Errors
+/// Rejects zero width, missing advances, overflow and bounded-output limits.
 #[allow(clippy::too_many_lines)] // Whitespace normalization and placement share a bounded stream.
-pub fn place(
+pub fn place_64(
     runs: &[(&str, bool)],
     width: u32,
     pre: bool,
@@ -25,7 +33,8 @@ pub fn place(
     if width == 0 {
         return Err(LineError::InvalidMetrics);
     }
-    let mut measured = Vec::new();
+    let limit = u64::from(width) * 64;
+    let mut measured: Vec<PositionedGlyph> = Vec::new();
     let mut space = None;
     let mut after_cr = false;
     for (leaf, &(text, bold)) in runs.iter().enumerate() {
@@ -46,14 +55,7 @@ pub fn place(
                     advance(if ch == '\t' { ' ' } else { ch }, leaf)
                         .ok_or(LineError::InvalidMetrics)?
                 };
-                measured.push(PositionedGlyph {
-                    character,
-                    x: 0,
-                    line: 0,
-                    advance: w,
-                    bold,
-                    leaf,
-                });
+                measured.push(PositionedGlyph { character, x: 0, line: 0, advance: w, bold, leaf });
             } else if ch.is_ascii_whitespace() {
                 if !measured.is_empty() && space.is_none() {
                     space = Some((bold, leaf));
@@ -61,54 +63,39 @@ pub fn place(
             } else {
                 if let Some((bold, leaf)) = space.take() {
                     let w = advance(' ', leaf).ok_or(LineError::InvalidMetrics)?;
-                    measured.push(PositionedGlyph {
-                        character: ' ',
-                        x: 0,
-                        line: 0,
-                        advance: w,
-                        bold,
-                        leaf,
-                    });
+                    measured.push(PositionedGlyph { character: ' ', x: 0, line: 0, advance: w, bold, leaf });
                 }
                 let w = advance(ch, leaf).ok_or(LineError::InvalidMetrics)?;
-                measured.push(PositionedGlyph {
-                    character: ch,
-                    x: 0,
-                    line: 0,
-                    advance: w,
-                    bold,
-                    leaf,
-                });
+                measured.push(PositionedGlyph { character: ch, x: 0, line: 0, advance: w, bold, leaf });
             }
         }
     }
     let mut glyphs = Vec::with_capacity(measured.len());
-    let mut x = 0_u32;
+    let mut x = 0_u64;
     let mut line = 0_u32;
     let mut pos = 0;
     while pos < measured.len() {
         if pre {
             let mut g = measured[pos];
             if g.character == '\n' {
-                // A segment break that ends the block ends its last line; it
-                // does not open an empty one (CSS Text 3, 4.1.1 and the
-                // `<pre>` rendering of a final newline).
+                // A segment break that ends the block ends its last line (CSS Text 3, 4.1.1).
                 if pos + 1 < measured.len() {
-                    new_line(&mut x, &mut line)?;
+                    line = line.checked_add(1).ok_or(LineError::TooManyLines)?;
+                    x = 0;
                 }
             } else {
                 if g.character == '\t' {
-                    let tab = g
-                        .advance
-                        .max(1)
-                        .checked_mul(8)
-                        .ok_or(LineError::InvalidMetrics)?;
-                    g.advance = tab - x % tab;
+                    let tab = u64::from(g.advance.max(1)) * 8;
+                    g.advance = u32::try_from(tab - x % tab).ok().ok_or(LineError::InvalidMetrics)?;
                     g.character = ' ';
                 }
-                g.x = x;
+                let step = u64::from(g.advance);
+                let here = round_64(x);
+                let next = round_64(x.saturating_add(step));
+                g.x = here;
+                g.advance = next.saturating_sub(here);
                 g.line = line;
-                x = x.checked_add(g.advance).ok_or(LineError::InvalidMetrics)?;
+                x = x.saturating_add(step);
                 glyphs.push(g);
             }
             pos += 1;
@@ -135,39 +122,62 @@ pub fn place(
         let segment = &measured[start..pos];
         let segment_width = segment
             .iter()
-            .try_fold(0_u32, |sum, g| sum.checked_add(g.advance))
+            .try_fold(0_u64, |sum, g| sum.checked_add(u64::from(g.advance)))
             .ok_or(LineError::InvalidMetrics)?;
-        let gap_width = gap.map_or(0, |g| g.advance);
-        if x > 0 && x.saturating_add(gap_width).saturating_add(segment_width) > width {
-            new_line(&mut x, &mut line)?;
+        let gap_width = gap.map_or(0, |g| u64::from(g.advance));
+        if x > 0 && x.saturating_add(gap_width).saturating_add(segment_width) > limit {
+            line = line.checked_add(1).ok_or(LineError::TooManyLines)?;
+            x = 0;
         }
         if x > 0 {
             if let Some(mut g) = gap {
-                g.x = x;
+                let here = round_64(x);
+                let next = round_64(x.saturating_add(u64::from(g.advance)));
+                g.x = here;
+                g.advance = next.saturating_sub(here);
                 g.line = line;
-                x = x.checked_add(g.advance).ok_or(LineError::InvalidMetrics)?;
+                x = x.saturating_add(gap_width);
                 glyphs.push(g);
             }
         }
-        // Hard splitting is reserved for a segment wider than an empty line.
+        // A segment wider than an empty line keeps its word and overflows the line box, which is
+        // `overflow-wrap: normal`; the wrap check above already gave it a line of its own.
         for &g in segment {
-            if segment_width > width
-                && g.advance > 0
-                && x > 0
-                && x.saturating_add(g.advance) > width
-            {
-                new_line(&mut x, &mut line)?;
-            }
             let mut g = g;
-            g.x = x;
+            let advance_64 = u64::from(g.advance);
+            let here = round_64(x);
+            let next = round_64(x.saturating_add(advance_64));
+            g.x = here;
+            g.advance = next.saturating_sub(here);
             g.line = line;
-            x = x.checked_add(g.advance).ok_or(LineError::InvalidMetrics)?;
+            x = x.saturating_add(advance_64);
             glyphs.push(g);
         }
     }
     Ok(Lines {
-        count: if measured.is_empty() { 0 } else { line + 1 },
+        count: if measured.is_empty() { 0 } else { line.saturating_add(1) },
         glyphs,
+    })
+}
+
+/// Whole-pixel position of a 1/64 value, rounded half up.
+fn round_64(value: u64) -> u32 {
+    u32::try_from(value.saturating_add(32) / 64).unwrap_or(u32::MAX)
+}
+
+/// Place runs using whole-pixel advances. Thin wrapper over [`place_64`] so existing callers keep
+/// their contract; a caller with fractional advances should call `place_64` directly.
+///
+/// # Errors
+/// Same contract as [`place_64`].
+pub fn place(
+    runs: &[(&str, bool)],
+    width: u32,
+    pre: bool,
+    mut advance: impl FnMut(char, usize) -> Option<u32>,
+) -> Result<Lines, LineError> {
+    place_64(runs, width, pre, |ch, leaf| {
+        advance(ch, leaf).map(|whole| whole.saturating_mul(64))
     })
 }
 
@@ -216,9 +226,11 @@ mod tests {
         assert_eq!(lines("alpha-beta/gamma", 7), ["alpha-", "beta/", "gamma"]);
     }
 
+    /// `overflow-wrap: normal`: an overwide word gets its own line and overflows it, never split.
+    /// Chrome 160 reference for the same 4px line: "a" / "abcdef" / "z".
     #[test]
-    fn only_overwide_words_break_inside() {
-        assert_eq!(lines("a abcdef z", 4), ["a", "abcd", "ef z"]);
+    fn overwide_words_take_their_own_line_and_overflow() {
+        assert_eq!(lines("a abcdef z", 4), ["a", "abcdef", "z"]);
         assert_eq!(lines("a abcd z", 4), ["a", "abcd", "z"]);
     }
 
@@ -261,8 +273,31 @@ mod tests {
             })
         })
         .unwrap();
+        // The overwide word overflows one line, so the combining mark stays with its base and
+        // the following glyph stays with its word.
+        assert_eq!(result.count, 1);
         assert_eq!(result.glyphs[0].line, result.glyphs[1].line);
-        assert_eq!(result.glyphs[2].line, result.glyphs[1].line + 1);
+        assert_eq!(result.glyphs[2].line, result.glyphs[1].line);
+    }
+
+    /// `overflow-wrap: normal`: a word wider than the line keeps its glyphs and overflows the line
+    /// box instead of being hard-split. Chrome 160 reference, 40px box, 10px advances: one line,
+    /// 21 glyphs, ink past the box edge.
+    #[test]
+    fn a_word_wider_than_the_line_is_not_split() {
+        let result = place(&[("Incomprehensibilities", false)], 40, false, |_, _| Some(10)).unwrap();
+        assert_eq!(result.count, 1);
+        assert_eq!(result.glyphs.len(), 21);
+        assert!(result.glyphs.iter().all(|g| g.line == 0));
+        assert!(result.glyphs.last().unwrap().x + result.glyphs.last().unwrap().advance > 40);
+    }
+
+    /// The same breaker still breaks between words when a line holds one word and not two.
+    #[test]
+    fn a_line_that_holds_one_word_and_not_two_breaks_at_the_space() {
+        let result = place(&[("Hello There", false)], 60, false, |_, _| Some(10)).unwrap();
+        assert_eq!(result.count, 2);
+        assert!(result.glyphs.iter().filter(|g| g.line == 0).count() == 5, "five glyphs on line one");
     }
 
     #[test]

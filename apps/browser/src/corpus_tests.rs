@@ -19,7 +19,7 @@ use kobo_web_layout::paginate_for;
 use std::fmt::Write as _;
 
 /// The saved pages and the address each was fetched from.
-const PAGES: [(&str, &str); 8] = [
+const PAGES: [(&str, &str); 11] = [
     (
         "wikipedia-e-reader",
         "https://en.wikipedia.org/wiki/E-reader",
@@ -48,6 +48,19 @@ const PAGES: [(&str, &str); 8] = [
     (
         "windows-1252",
         "https://docs.python.org/3/tutorial/introduction.html",
+    ),
+    // Authored, not fetched: the two shapes that a green corpus missed before.
+    (
+        "narrow-box-overwide-word",
+        "https://example.test/narrow-box-overwide-word",
+    ),
+    (
+        "skip-link-idiom",
+        "https://example.test/skip-link-idiom",
+    ),
+    (
+        "narrow-table-cell-long-token",
+        "https://example.test/narrow-table-cell-long-token",
     ),
 ];
 
@@ -157,6 +170,36 @@ fn corpus_text_and_links_read_as_expected() {
         check(name, "reader", &reader, &mut failures);
     }
     assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// Fast canary for the debug path. The full sweep over every page, screen and text size is
+/// `corpus_page_counts_on_every_reader_and_text_size`, which is release-only because paging the whole
+/// corpus unoptimised takes minutes. A gate that is skipped is a gate that cannot fail, so this canary
+/// pages two pages on one panel and asserts the recorded counts in every build.
+#[test]
+fn corpus_pagination_canary_matches_its_recorded_count() {
+    kobo_text::install(kobo_ui::CLARA_BW_METRICS).expect("fonts");
+    let (panel, metrics) = panels().into_iter().next().expect("a panel");
+    for (name, address, pages) in [
+        (
+            "wikipedia-search",
+            "https://en.wikipedia.org/w/index.php?search=e-ink+display&fulltext=1&ns0=1",
+            16_usize,
+        ),
+        (
+            "rust-std-option",
+            "https://doc.rust-lang.org/std/option/index.html",
+            28_usize,
+        ),
+    ] {
+        let (document, title) = read(name, address);
+        let layout = paginate_for(&document, &title, &metrics);
+        assert_eq!(
+            layout.pages.len(),
+            pages,
+            "{name} on {panel}: pagination moved. The full sweep is the release-only test"
+        );
+    }
 }
 
 #[test]

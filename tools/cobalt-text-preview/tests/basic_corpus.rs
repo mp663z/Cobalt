@@ -14,7 +14,7 @@ fn frozen_pages_keep_their_reviewed_census_and_height() {
     directories.sort_by_key(std::fs::DirEntry::file_name);
     assert_eq!(
         directories.len(),
-        13,
+        24,
         "add a baseline for every corpus page"
     );
     for directory in directories {

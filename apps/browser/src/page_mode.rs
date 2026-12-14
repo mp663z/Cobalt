@@ -94,7 +94,7 @@ impl PageMode {
         metrics: &DisplayMetrics,
         zoom: u16,
     ) -> Option<Self> {
-        Self::build_zoom_with_resources(bytes, sheets, &crate::page_images::External::new(), title, metrics, zoom)
+        Self::build_zoom_with_resources(bytes, sheets, &crate::page_images::External::new(), title, metrics, zoom, None)
     }
 
     /// External image sources the painter can use for `bytes`, as `(authored src, address)` pairs, evaluated with
@@ -119,6 +119,7 @@ impl PageMode {
         title: &str,
         metrics: &DisplayMetrics,
         zoom: u16,
+        url: Option<&kobo_web_document::Url>,
     ) -> Option<Self> {
         let width = u32::try_from(metrics.width).ok()?;
         let height = u32::try_from(metrics.height).ok()?;
@@ -149,6 +150,7 @@ impl PageMode {
             &face,
             &face,
             &mono,
+            url,
         )
         .ok()?;
         #[cfg(debug_assertions)]
@@ -366,7 +368,7 @@ mod sheet_supply_plumbing_tests {
                 let mono = if cached { PageFontAdapter::monospace() } else { PageFontAdapter::monospace_uncached() }.unwrap();
                 let construct_us = start.elapsed().as_micros();
                 let start = Instant::now();
-                let view = PageView::paint_with_sheets(html, &[], 489, 524, 2, &face, &face, &mono).unwrap();
+                let view = PageView::paint_with_sheets(html, &[], 489, 524, 2, &face, &face, &mono, None).unwrap();
                 eprintln!("CACHE rep={rep} cached={cached} construct_us={construct_us} paint_us={} scroll={}",start.elapsed().as_micros(),view.max_scroll());
             }
         }
@@ -387,7 +389,7 @@ mod sheet_supply_plumbing_tests {
                 let mono = real_mono.then(|| PageFontAdapter::monospace_uncached().unwrap());
                 let mono_us = start.elapsed().as_micros();
                 let start = Instant::now();
-                let view = PageView::paint_with_sheets(html, &sheets, 489, 524, 2, &face, &face, mono.as_ref().unwrap_or(&face)).unwrap();
+                let view = PageView::paint_with_sheets(html, &sheets, 489, 524, 2, &face, &face, mono.as_ref().unwrap_or(&face), None).unwrap();
                 eprintln!("PHASE rep={rep} mono={real_mono} bundled_us={bundled_us} mono_us={mono_us} paint_us={} height={}", start.elapsed().as_micros(),view.max_scroll());
             }
         }
@@ -415,7 +417,7 @@ mod sheet_supply_plumbing_tests {
         kobo_text::install(kobo_ui::CLARA_BW_METRICS).expect("fonts");
         let face = PageFontAdapter::bundled().expect("bundled font");
         assert!(PageView::paint(PAGE,400,100,2,&face,&face,&face).is_err(),"missing CSS must not trigger a doomed full layout");
-        let plain = PageView::paint_with_sheets(PAGE,&[Vec::new(),Vec::new()],400,100,2,&face,&face,&face).expect("plain");
+        let plain = PageView::paint_with_sheets(PAGE,&[Vec::new(),Vec::new()],400,100,2,&face,&face,&face,None).expect("plain");
         let tall = b"h1{margin-top:200px;font-size:40px} p{margin:80px 0}".to_vec();
         let styled = PageView::paint_with_sheets(
             PAGE,
@@ -426,10 +428,105 @@ mod sheet_supply_plumbing_tests {
             &face,
             &face,
             &face,
+            None,
         )
         .expect("styled");
         assert!(styled.max_scroll() > plain.max_scroll(), "{} vs {}", styled.max_scroll(), plain.max_scroll());
         // The host owes exactly census.links.len() bodies; a wrong count is refused by the engine, never a panic.
-        let _ = PageView::paint_with_sheets(PAGE, &[tall], 400, 100, 2, &face, &face, &face);
+        let _ = PageView::paint_with_sheets(PAGE, &[tall], 400, 100, 2, &face, &face, &face, None);
+    }
+
+    /// The Page view asserts the unfocused-capture guarantee only for a fragment-free address: a skip
+    /// link hidden by `:not(:focus)` folds for the plain address, and stays painted (the cascade refuses
+    /// the state pseudo) when the address carries a fragment or no address is supplied at all.
+    #[test]
+    fn fragment_free_address_asserts_the_unfocused_capture() {
+        kobo_text::install(kobo_ui::CLARA_BW_METRICS).expect("fonts");
+        // Long enough that the page spans more than one screen, so the skip link's 60px shows up in scroll.
+        let mut skip = String::from("<!doctype html><title>Skip</title><style>a.jump{display:block;height:60px;background:#000}a.jump:not(:focus){display:none}</style>");
+        for line in 0..60 {
+            skip.push_str(&format!("<p>Line {line}</p>"));
+        }
+        skip.push_str("<a class=jump href=#c>Jump to content</a>");
+        for line in 0..60 {
+            skip.push_str(&format!("<p>Tail {line}</p>"));
+        }
+        let skip = skip.as_bytes();
+        let paint = |url: Option<&kobo_web_document::Url>| {
+            PageMode::build_zoom_with_resources(
+                skip,
+                &[],
+                &crate::page_images::External::new(),
+                "Skip",
+                &kobo_ui::CLARA_BW_METRICS,
+                100,
+                url,
+            )
+            .expect("page mode")
+            .view
+            .max_scroll()
+        };
+        let plain = Url::parse("https://example.test/page").unwrap();
+        let fragmented = Url::parse("https://example.test/page#cite").unwrap();
+        let (unfocused, unasserted, fragmented) =
+            (paint(Some(&plain)), paint(None), paint(Some(&fragmented)));
+        assert!(
+            unfocused < unasserted,
+            "plain address must fold the skip link: {unfocused} vs {unasserted}"
+        );
+        assert_eq!(
+            fragmented, unasserted,
+            "a fragment address must assert nothing: {fragmented} vs {unasserted}"
+        );
+    }
+
+    /// Real-page proof for the app path: `KOBO_PROOF_DIR=<dir with page.html + sheet-*.css>`,
+    /// `KOBO_PROOF_URL=<the page's address>`, `KOBO_PROOF_OUT=<dir>`. Ignored by default.
+    #[test]
+    #[ignore = "manual real-page proof dump"]
+    fn dump_page_snapshot_variants() {
+        kobo_text::install(kobo_ui::CLARA_BW_METRICS).expect("fonts");
+        let dir = std::env::var("KOBO_PROOF_DIR").expect("KOBO_PROOF_DIR");
+        let out = std::env::var("KOBO_PROOF_OUT").expect("KOBO_PROOF_OUT");
+        let address = std::env::var("KOBO_PROOF_URL").expect("KOBO_PROOF_URL");
+        let html = std::fs::read(format!("{dir}/page.html")).unwrap();
+        let mut sheets = Vec::new();
+        for index in 0.. {
+            let Ok(body) = std::fs::read(format!("{dir}/sheet-{index}.css")) else {
+                break;
+            };
+            sheets.push(body);
+        }
+        let plain = Url::parse(&address).unwrap();
+        let fragmented = Url::parse(&format!("{address}#cite_note-1")).unwrap();
+        for (label, url) in [
+            ("plain", Some(&plain)),
+            ("fragment", Some(&fragmented)),
+            ("none", None),
+        ] {
+            let mode = PageMode::build_zoom_with_resources(
+                &html,
+                &sheets,
+                &crate::page_images::External::new(),
+                "Proof",
+                &kobo_ui::CLARA_BW_METRICS,
+                100,
+                url,
+            )
+            .expect("page mode");
+            let (w, h) = mode.view.screen_device_px();
+            eprintln!(
+                "{label}: sheets={} pages={} scroll={} px={w}x{h}",
+                sheets.len(),
+                mode.view.pages(),
+                mode.view.max_scroll()
+            );
+            let rgb = mode.view.raster_page_rgb(0);
+            std::fs::write(
+                format!("{out}/{label}-0.png"),
+                kobo_image::encode_png_rgb(w, h, &rgb).unwrap(),
+            )
+            .unwrap();
+        }
     }
 }

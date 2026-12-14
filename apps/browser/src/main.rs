@@ -822,7 +822,7 @@ impl Browser {
         loaded.linked_images=bodies.clone();
         let anchor=loaded.painted.as_ref().and_then(|p|p.reading_anchor());
         let top=loaded.painted.as_ref().map(|p|p.scroll_position());
-        if let Some(mut styled)=loaded.page_source.as_deref().and_then(|bytes|page_mode::PageMode::build_zoom_with_resources(bytes,&loaded.linked_sheets,&loaded.linked_images,&loaded.title,&context.metrics(),self.zoom)){
+        if let Some(mut styled)=loaded.page_source.as_deref().and_then(|bytes|page_mode::PageMode::build_zoom_with_resources(bytes,&loaded.linked_sheets,&loaded.linked_images,&loaded.title,&context.metrics(),self.zoom,Some(&loaded.url))){
             if let Some(anchor)=anchor.filter(|_|top.unwrap_or(0)>0){styled.restore_anchor(anchor);}
             loaded.painted=Some(styled);
         }
@@ -1377,7 +1377,7 @@ impl Browser {
                 // Controls stay editable in Navigate > Forms; painted controls are previews.
                 loaded.painted = loaded.page_source.as_deref().and_then(|bytes| {
                     page_mode::PageMode::build_zoom_with_resources(bytes,&loaded.linked_sheets,&loaded.linked_images,
-                        &loaded.title,&context.metrics(),self.zoom)
+                        &loaded.title,&context.metrics(),self.zoom,Some(&loaded.url))
                 });
                 if let (Some(painted),Some((zoom,top,anchor)))=(loaded.painted.as_mut(),place) {
                     if zoom==self.zoom {painted.restore_scroll(top);}
@@ -1457,7 +1457,7 @@ impl Browser {
                 loaded.painted = loaded
                     .page_source
                     .as_deref()
-                    .and_then(|bytes| page_mode::PageMode::build_zoom_with_resources(bytes, &loaded.linked_sheets, &loaded.linked_images, &loaded.title, &metrics,self.zoom));
+                    .and_then(|bytes| page_mode::PageMode::build_zoom_with_resources(bytes, &loaded.linked_sheets, &loaded.linked_images, &loaded.title, &metrics,self.zoom,Some(&loaded.url)));
                 loaded.paint_refused = loaded.painted.is_none();
                 let key=loaded.url.to_string();self.scroll_places.remove(&key);
                 if let Some(painted)=loaded.painted.as_mut(){
@@ -1678,6 +1678,7 @@ impl Browser {
                             &loaded.title,
                             &context.metrics(),
                             self.zoom,
+                            Some(&loaded.url),
                         )
                     });
                 loaded.paint_refused = loaded.painted.is_none();

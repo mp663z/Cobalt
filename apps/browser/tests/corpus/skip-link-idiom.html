@@ -1,0 +1,14 @@
+<!doctype html>
+<html><head><title>Skip link hidden while unfocused</title>
+<style>
+body{margin:8px;font-family:serif;font-size:16px;line-height:20px}
+.marker{width:8px;height:8px;background:#000;margin:24px 0 0 0}
+.skip{display:block;height:40px;background:#000;color:#fff}
+.skip:not(:focus){display:none}
+</style></head><body>
+<div class=marker></div>
+<a class=skip href="#content">Jump to content</a>
+<p>First paragraph of the article.</p>
+<p>Second paragraph of the article.</p>
+<div class=marker></div>
+</body></html>

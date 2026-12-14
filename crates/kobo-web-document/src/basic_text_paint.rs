@@ -19,6 +19,10 @@ pub(crate) type Run = (
     Vec<crate::basic_bidi::Scope>,
     Option<(u32, u32, u32)>,
     Option<crate::computed_style::GenericFamily>,
+    // Inline horizontal advance carried before this run's first glyph and after its last, from
+    // the nearest enclosing inline element's margin and padding (CSS 2.1 8.3/8.4 apply both to
+    // inline boxes). None when the run sits in no spaced inline.
+    Option<(u32, u32)>,
 );
 
 pub(crate) struct Style {
@@ -191,7 +195,20 @@ pub(crate) fn paint<F: FontProvider>(
     let mut measure_offsets = vec![0_usize; runs.len()];
     let glyph_width = |ch: char, leaf: usize| {
         let size = size_of(leaf);
+        let start = measure_offsets[leaf];
         let byte = next_occurrence(&runs[leaf].0, &mut measure_offsets[leaf], ch);
+        // Inline margin/padding advances the run's first glyph and trails its last one, so the
+        // wrapper sees the space as part of the run it belongs to.
+        let inline_extra = runs[leaf].10.map_or(0, |(lead, trail)| {
+            let mut extra = 0;
+            if start == 0 {
+                extra += lead;
+            }
+            if byte + ch.len_utf8() >= runs[leaf].0.len() {
+                extra += trail;
+            }
+            extra
+        });
         // A space collapsed from a newline or tab is measured and painted as
         // a real space, never as the shaped control-character cluster.
         let collapsed_space = ch == ' ' && runs[leaf].0[byte..].chars().next().is_some_and(|c| c != ' ');
@@ -200,23 +217,29 @@ pub(crate) fn paint<F: FontProvider>(
                 .get(clusters.partition_point(|c| c.end <= byte))
                 .filter(|c| c.start <= byte && c.end > byte)
             {
-                return Some(if cluster.start == byte {
-                    cluster.advance
-                } else {
-                    0
-                });
+                // Shaped cluster advances are whole pixels, so this branch stays at whole-pixel
+                // granularity; the unshaped branch below carries the face's fractions.
+                return Some(
+                    ((if cluster.start == byte {
+                        cluster.advance
+                    } else {
+                        0
+                    }) + inline_extra)
+                        .saturating_mul(64),
+                );
             }
         }
         if face_of(leaf).has_glyph(ch, runs[leaf].1) == Some(false) {
-            return Some((size / 2).max(3));
+            return Some((size / 2).max(3).saturating_add(inline_extra).saturating_mul(64));
         }
         Some(
             face_of(leaf)
-                .page_advance(ch, size, runs[leaf].1, runs[leaf].4)
-                .unwrap_or((size / 2).max(3)),
+                .page_advance_64(ch, size, runs[leaf].1, runs[leaf].4)
+                .unwrap_or((size / 2).max(3).saturating_mul(64))
+                .saturating_add(inline_extra.saturating_mul(64)),
         )
     };
-    let mut lines = crate::basic_text::place(&refs, width, style.pre, glyph_width)
+    let mut lines = crate::basic_text::place_64(&refs, width, style.pre, glyph_width)
         .map_err(|_| "text-layout-bounded")?;
     let scopes: Vec<_> = runs.iter().map(|r| r.7.as_slice()).collect();
     let mirrored = crate::basic_bidi::reorder_scoped(&mut lines, &refs, style.direction, &scopes);
@@ -239,7 +262,11 @@ pub(crate) fn paint<F: FontProvider>(
     let mut line_heights = Vec::with_capacity(struts.len());
     let mut total_height = 0_i64;
     for strut in &mut struts {
-        let natural = strut.0.saturating_add(strut.1).max(style.size + 4);
+        // The strut is the face's own metrics at this size. Only an empty strut (no glyph
+        // metrics available at all) falls back to the historical font-size + 4px floor; a real
+        // metric must not be raised to it, or `line-height: normal` can never match Chrome.
+        let measured = strut.0.saturating_add(strut.1);
+        let natural = if measured == 0 { style.size + 4 } else { measured };
         let height = style.line_height.max(natural);
         strut.0 += (height - strut.0 - strut.1) / 2;
         line_tops.push(total_height);
