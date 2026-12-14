@@ -320,6 +320,13 @@ impl StyleTree {
         self.diagnostics.approximation_counts()
     }
 
+    /// The unmodelled element defaults behind the refusal, most frequent first: a sorted list of
+    /// which UA defaults are worth modelling next, keyed by element name only.
+    #[must_use]
+    pub fn unmodelled_element_default_counts(&self) -> Vec<(&'static str, usize)> {
+        self.diagnostics.unmodelled_element_default_counts()
+    }
+
     /// Mark this page unsupported. The only writer of the flag: it raises and never clears, so a
     /// later stage cannot erase an earlier refusal. Reasons are recorded separately in
     /// `diagnostics`, which is why this takes none.
@@ -1389,7 +1396,8 @@ impl StyleTree {
             // (audit runs AFTER var() substitution so var-resolved declarations are the ones inspected.
             // A var resolving to `revert` never reaches here (refused upstream by classify, page unsupported).)
             if ext_selectors {
-                let required: Option<&[Property]> = match AsRef::<str>::as_ref(&name.local) {
+                let tag_name = AsRef::<str>::as_ref(&name.local);
+                let required: Option<&[Property]> = match tag_name {
                     "h1" | "h2" | "h3" | "h5" | "h6" => Some(&[
                         Property::FontSize,
                         Property::FontWeight,
@@ -1415,15 +1423,24 @@ impl StyleTree {
                     // (margin-block 1em when no list ancestor, padding-inline-start 40px, computed-RTL refused).
                     "address" => Some(&[Property::Display, Property::FontStyle]),
                     "cite" | "dfn" | "var" => Some(&[Property::FontStyle]),
-                    "pre" | "sub" | "sup" | "button" | "textarea" | "select" | "details"
-                    | "summary" | "fieldset" | "legend" | "center" | "table" | "caption"
-                    | "colgroup" | "col" | "thead" | "tbody" | "tfoot" | "tr" | "th" | "td"
-                    | "hr" | "input" | "iframe" | "ruby" | "rt" | "q" | "img" | "svg" | "video"
-                    | "audio" | "canvas" | "object" | "embed" | "hgroup" => None,
+                    // Unmodelled UA defaults. The list lives in `style_diagnostics` so the refusal
+                    // and its per-element tally cannot drift apart.
+                    _ if crate::style_diagnostics::unmodelled_default_tag(tag_name).is_some() => None,
                     _ => Some(&[]),
                 };
+                if required.is_none() {
+                    // We do not model this element's UA default and cannot name an author
+                    // declaration that would make it safe, so the page is refused. That is a fact
+                    // about the element, not about any CSS declaration, and calling it
+                    // `CssDeclaration` was a false explanation that read as an answer. The count is
+                    // keyed by element so the number says which defaults are worth modelling next.
+                    let tag = crate::style_diagnostics::unmodelled_default_tag(tag_name)
+                        .unwrap_or("unknown");
+                    tree.diagnostics.record_unmodelled_element_default(tag);
+                    tree.refuse();
+                }
                 let missing = match required {
-                    None => true,
+                    None => false,
                     // `revert` (any author declaration of the property, winning or not: conservative) hands the
                     // property back to the UA sheet, which Chrome applies (h1 32px/700/21.44px) but this engine does not
                     // model (it falls back to inherited/initial), so it is not a replacement.
@@ -7049,10 +7066,10 @@ mod link_state_tests {
     fn link_never_matches_svg_a_in_v1() {
         // SVG a is narrowed out: the DOM flattens `xlink:href` to local `href`
         // (dom.rs keep_attrs), so an SVG href's provenance is ambiguous. NOTE:
-        // the ext entry already refuses SVG content with a pre-existing
-        // CssDeclaration refusal (unrelated to :link; verified identical on
-        // `p{font-size:33px}` over bare `<svg><a>`), so `unsupported` here is
-        // that pre-existing refusal, not the state enrollment gate.
+        // the ext entry already refuses SVG content, and that refusal is now named for what it is:
+        // `UnmodelledElementDefault` on the `svg` element (it used to report CssDeclaration, which
+        // claimed a declaration was wrong when none was involved). So `unsupported` here is that
+        // refusal, not the state enrollment gate.
         for body in [
             "<svg><a href=\"https://z\">four</a></svg>",
             "<svg><a xlink:href=\"https://w\">five</a></svg>",
@@ -7062,8 +7079,13 @@ mod link_state_tests {
             assert!(t.unsupported, "{body}");
             assert_eq!(
                 t.diagnostics.first_reason(),
-                Some(RefusalReason::CssDeclaration),
+                Some(RefusalReason::UnmodelledElementDefault),
                 "{body}"
+            );
+            assert_eq!(
+                t.diagnostics.unmodelled_element_default_counts(),
+                vec![("svg", 1)],
+                "{body}: the refusal is attributable to the element"
             );
             let svg_a = t
                 .nodes

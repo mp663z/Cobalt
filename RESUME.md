@@ -5,7 +5,12 @@ Gate: per-property agreement with Chrome at 489px, measured, never asserted. Num
 
 ## Next, in the parent's order
 
-1. **Unmodelled-element-default reason, tagged by element.** The ext-selectors UA-replacement audit
+1. ~~**Unmodelled-element-default reason, tagged by element.**~~ DONE at this commit: reason
+   `UnmodelledElementDefault`, `UNMODELLED_DEFAULT_TAGS` (35 tags) in `style_diagnostics`, tally
+   `unmodelled_element_default_counts()` most-frequent-first, tests in
+   `tests/unmodelled_element_default.rs`, RECOVERY.md note appended. Pinned page: CssDeclaration
+   1399 -> 773, 626 unmodelled (sup 324, tr 70, td 59, th 52, img 29, pre 29, ...).
+   Original brief kept below for the record. The ext-selectors UA-replacement audit
    (`style_tree.rs`, the `required` table ~line 1392) maps a 35-tag list to `required = None`, and
    `missing` maps `None => true`, so every `img`/`pre`/`table`/`sup`/... element records
    `CssDeclaration` and refuses the page. No author CSS can satisfy it. Parent's decision: keep the

@@ -1,6 +1,25 @@
 //! Fixed-size, content-free evidence for a refused visual parse.
 //! Counts are occurrences, not unique defects, tests or compatibility scores.
 
+/// Elements whose UA defaults this engine neither models nor can check against an author
+/// declaration. The ext-selectors audit refuses the page for each one, and the refusal is counted
+/// against the element name so the number is attributable. Keep this list the single source: the
+/// audit matches it, and the tally is keyed by these literals, so a tag cannot be refused without
+/// being named.
+pub const UNMODELLED_DEFAULT_TAGS: [&str; 35] = [
+    "pre", "sub", "sup", "button", "textarea", "select", "details", "summary", "fieldset",
+    "legend", "center", "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot", "tr",
+    "th", "td", "hr", "input", "iframe", "ruby", "rt", "q", "img", "svg", "video", "audio",
+    "canvas", "object", "embed", "hgroup",
+];
+
+/// The `&'static str` from `UNMODELLED_DEFAULT_TAGS` that names `tag`, so the tally key is the
+/// static literal rather than the node's own string.
+#[must_use]
+pub fn unmodelled_default_tag(tag: &str) -> Option<&'static str> {
+    UNMODELLED_DEFAULT_TAGS.iter().find(|name| **name == tag).copied()
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(usize)]
 pub enum RefusalReason {
@@ -33,9 +52,14 @@ pub enum RefusalReason {
     /// A `data:text/css` stylesheet a page supplies inline is over
     /// `data_stylesheet::MAX_DATA_SHEET_BYTES`. Its own limit, not the attribute cap's.
     DataSheetBytes,
+    /// An element whose UA default this engine does not model and cannot check against an author
+    /// declaration (see `UNMODELLED_DEFAULT_TAGS`). The page is refused, and the per-element tally
+    /// says which defaults are worth modelling next. This is not a declaration problem: no CSS
+    /// declaration is wrong, and `CssDeclaration` used to claim otherwise for these elements.
+    UnmodelledElementDefault,
 }
 impl RefusalReason {
-    pub const ALL: [Self; 25] = [
+    pub const ALL: [Self; 26] = [
         Self::InputBytes,
         Self::DomNodes,
         Self::DroppedAttributes,
@@ -61,6 +85,7 @@ impl RefusalReason {
         Self::ComputedValue,
         Self::SupplyAggregate,
         Self::DataSheetBytes,
+        Self::UnmodelledElementDefault,
     ];
 }
 
@@ -86,7 +111,7 @@ impl RefusalReason {
     ///
     /// INCOMPLETE is about the INPUT, never about us: only a document we did not fully see belongs
     /// there. Everything else is a modelling shortfall on a document we did see.
-    pub const STATES: [RenderStatus; 25] = [
+    pub const STATES: [RenderStatus; 26] = [
         RenderStatus::Incomplete,   // InputBytes: the document was cut off
         RenderStatus::Incomplete,   // DomNodes: the node cap stopped the parse
         RenderStatus::Approximate,  // DroppedAttributes
@@ -112,6 +137,7 @@ impl RefusalReason {
         RenderStatus::Approximate,  // ComputedValue
         RenderStatus::Approximate,  // SupplyAggregate
         RenderStatus::Approximate,  // DataSheetBytes
+        RenderStatus::Approximate,  // UnmodelledElementDefault
     ];
 
     #[must_use]
@@ -123,7 +149,7 @@ impl RefusalReason {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct StyleDiagnostics {
     first: Option<RefusalReason>,
-    counts: [usize; 25],
+    counts: [usize; 26],
     /// Original byte length, including any unread tail.
     pub input_bytes: usize,
     /// DOM nodes created from the consumed prefix. Not necessarily complete.
@@ -153,6 +179,11 @@ pub struct StyleDiagnostics {
     /// status change: nothing that affects the render was lost, and the count still answers "what
     /// did you throw away".
     pub inert_attribute_drops: usize,
+    /// Which unmodelled element defaults were refused and how often, keyed by element name from
+    /// `UNMODELLED_DEFAULT_TAGS` (a fixed 35-element list, so the map is bounded and carries no
+    /// element content). One undifferentiated total would say a page is approximate without saying
+    /// what to model next; this says "324 sup, 70 tr, 59 td, 29 img".
+    pub unmodelled_element_defaults: std::collections::BTreeMap<&'static str, usize>,
 }
 impl StyleDiagnostics {
     /// Derived, never stored: the worst state any recorded reason implies. Because it is derived,
@@ -190,6 +221,25 @@ impl StyleDiagnostics {
     pub const fn count(&self, reason: RefusalReason) -> usize {
         self.counts[reason as usize]
     }
+    /// Record an unmodelled element default and count it against that element, so the refusal is
+    /// attributable without reading a log.
+    pub(crate) fn record_unmodelled_element_default(&mut self, tag: &'static str) {
+        self.record(RefusalReason::UnmodelledElementDefault);
+        let count = self.unmodelled_element_defaults.entry(tag).or_insert(0);
+        *count = count.saturating_add(1);
+    }
+    /// The unmodelled element defaults, most frequent first: a sorted list of which UA defaults are
+    /// worth modelling next.
+    #[must_use]
+    pub fn unmodelled_element_default_counts(&self) -> Vec<(&'static str, usize)> {
+        let mut counts: Vec<(&'static str, usize)> = self
+            .unmodelled_element_defaults
+            .iter()
+            .map(|(tag, count)| (*tag, *count))
+            .collect();
+        counts.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(b.0)));
+        counts
+    }
     pub(crate) fn record(&mut self, reason: RefusalReason) {
         self.first.get_or_insert(reason);
         self.counts[reason as usize] = self.counts[reason as usize].saturating_add(1);
@@ -211,6 +261,10 @@ impl StyleDiagnostics {
         self.unresolved_var_invalidated_declarations = self
             .unresolved_var_invalidated_declarations
             .saturating_add(earlier.unresolved_var_invalidated_declarations);
+        for (tag, count) in &earlier.unmodelled_element_defaults {
+            let entry = self.unmodelled_element_defaults.entry(tag).or_insert(0);
+            *entry = entry.saturating_add(*count);
+        }
     }
 }
 

@@ -839,3 +839,22 @@ because they are the same limit checked on the two sides of base64 expansion.
 
 The general rule: a limit that cannot be reached reads as protection and is decoration, and a mechanism whose only
 exercisers are tests that switch it on is indistinguishable from no mechanism.
+
+## 2026-12-14 14:45: a reason code is part of the contract (the audit that lied)
+
+The ext-selectors UA-replacement audit asks a question about ELEMENT DEFAULTS: for a fixed list of
+tags whose UA defaults this engine does not model, it refuses the page. It was writing that answer
+into `RefusalReason::CssDeclaration`, a field named after declarations, so every page containing an
+`img`, `pre`, `table`, `sup`, `tr`... reported a CSS declaration problem while no declaration was
+involved and no author CSS could have satisfied it. A one-element page (`<q>`) with no stylesheet
+refused with `CssDeclaration = 1`.
+
+Measured on the pinned wiki page, basic entry: `CssDeclaration` 1399 -> 773, with the other 626 now
+`UnmodelledElementDefault`, tallied by element: sup 324, tr 70, td 59, th 52, img 29, pre 29,
+button 17, table 13, tbody 13, input 12, q 5, video 2, caption 1. The plain entry (ext_selectors
+false) is unchanged at 348 and 0, because the audit only runs on the ext path.
+
+The general lesson: a reason code is part of the contract, and a wrong one is worse than a missing
+one because it reads as an answer. If a check is answering a question about one thing, its reason has
+to be named after that thing, and it should carry the detail that makes the number actionable - here
+the element name, so the coverage workstream gets a sorted priority list instead of a total.
