@@ -121,13 +121,19 @@ fn data_text_css_href_never_uses_the_resource_budget() {
         "<!doctype html><link rel=stylesheet href=\"DATA:TEXT/CSS;base64,{v}\"><p>x</p>"
     ));
     assert_eq!((dropped(&t), retained(&t)), (0, 0), "{:?}", reasons(&t));
-    // Over the sheet cap: still drops and taints; the resource budget never admits it.
+    // Over the sheet limit: the href is exempt from the attribute cap now, so it is retained and the
+    // refusal comes from the sheet's own limit with its own reason, not from a dropped attribute.
     let v = big('A', 400_000);
     let t = parse(&format!(
         "<!doctype html><link rel=stylesheet href=\"data:text/css;base64,{v}\"><p>x</p>"
     ));
-    assert_eq!((dropped(&t), retained(&t)), (1, 0), "{:?}", reasons(&t));
-    assert_eq!(t.diagnostics.retained_inline_sheet_href_bytes, 0);
+    assert_eq!((dropped(&t), retained(&t)), (0, 0), "{:?}", reasons(&t));
+    assert_eq!(
+        t.diagnostics.count(kobo_web_document::style_diagnostics::RefusalReason::DataSheetBytes),
+        1,
+        "{:?}",
+        reasons(&t)
+    );
 }
 
 #[test]
@@ -174,7 +180,9 @@ fn duplicate_attribute_keeps_the_first_without_dropping() {
 
 #[test]
 fn default_entry_still_drops_everything_oversize() {
-    let v = big('A', 3000);
+    // Over the 64 KiB attribute cap, which is what this test is about: an img src and a non-stylesheet
+    // link href are still dropped. Only a data-URI STYLESHEET href is exempt.
+    let v = big('A', 70_000);
     for html in [
         format!("<!doctype html><p>x</p><img src=\"data:image/png;base64,{v}\">"),
         format!("<!doctype html><link rel=icon href=\"data:image/svg+xml;base64,{v}\"><p>x</p>"),

@@ -305,10 +305,10 @@ impl Sink {
                         ("link", "href") | ("img", "src") | ("source", "srcset")
                     )
                     && attribute.value.len() <= exempt_cap);
-            if narrow
-                && attribute.value.len() > MAX_ATTRIBUTE_LEN
-                && existing.len() < MAX_ATTRIBUTES
-            {
+            // Retained inline-sheet href bytes: every data-URI stylesheet href that survives, since
+            // they are exempt from the attribute cap by construction now. The counter answers "how
+            // much inline sheet did this page hand us", which is what a caller wants to know.
+            if data_sheet_href && existing.len() < MAX_ATTRIBUTES {
                 self.exempt_bytes.set(
                     self.exempt_bytes
                         .get()
