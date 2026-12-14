@@ -1,3 +1,5 @@
+// Budget exhaustion is APPROXIMATE, not INCOMPLETE: the document was fully seen and a bound was hit.
+// `truncated` now means only that the input was cut off, so these assert the status and the count.
 //! Ext-only rightmost-key match prefilter (bounded conditional approval
 //! 2026-11-09 design review, corrections D1-D3 + CV1-6): candidate subsetting
 //! must be observationally identical to the flat scan (same matched set, same
@@ -89,7 +91,8 @@ fn declaration_cap_trips_at_same_position_both_entries() {
     let d = parse_style_tree(html.as_bytes(), &[], &Limits::DEFAULT);
     let e = parse(&html);
     let tags = |t: &StyleTree| t.nodes.iter().map(|n| n.tag.clone()).collect::<Vec<_>>();
-    assert!(d.truncated && e.truncated);
+    let approx = kobo_web_document::style_diagnostics::RenderStatus::Approximate;
+    assert_eq!((d.status(), e.status()), (approx, approx));
     assert!(d.diagnostics.count(R::MatchedDeclarations) >= 1);
     assert!(e.diagnostics.count(R::MatchedDeclarations) >= 1);
     assert_eq!(tags(&d), tags(&e));
@@ -123,7 +126,10 @@ fn matchwork_refusal_stays_reachable() {
         body.push_str("<p>x</p>");
     }
     let t = parse(&format!("<style>{css}</style>{body}"));
-    assert!(t.truncated);
+    assert_eq!(
+        t.status(),
+        kobo_web_document::style_diagnostics::RenderStatus::Approximate
+    );
     assert!(t.diagnostics.count(R::MatchWork) >= 1);
     assert!(t.nodes.len() < 2206, "walk must not complete");
 }

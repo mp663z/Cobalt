@@ -17,7 +17,7 @@ fn cascade_specificity_not_and_left_combinator(){
 #[test]
 fn real_reverse_scan_exhaustion_and_partial_intake_fail_closed(){
  let body=format!("<div>{}</div>","<p>x</p>".repeat(4096));let t=run("p:nth-last-child(1){color:red}",&body);assert_eq!(t.status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);assert!(t.diagnostics.count(kobo_web_document::style_diagnostics::RefusalReason::MatchWork)>0);
- let html="<!doctype html><style>p:not(:nth-last-child(1)){color:red}</style><div><p>x</p><p>y</p></div>";let lim=Limits{max_input_bytes:html.len()-10,..Limits::DEFAULT};let t=kobo_web_document::parse_style_tree_with_inline_sheets_and_selectors(html.as_bytes(),&[],&lim,None,SupplyBudget::CANONICAL);assert_eq!(t.status(), kobo_web_document::style_diagnostics::RenderStatus::Approximate);
+ let html="<!doctype html><style>p:not(:nth-last-child(1)){color:red}</style><div><p>x</p><p>y</p></div>";let lim=Limits{max_input_bytes:html.len()-10,..Limits::DEFAULT};let t=kobo_web_document::parse_style_tree_with_inline_sheets_and_selectors(html.as_bytes(),&[],&lim,None,SupplyBudget::CANONICAL);assert_eq!(t.status(), kobo_web_document::style_diagnostics::RenderStatus::Incomplete, "a partial intake is INCOMPLETE: the document itself was short");
  let t=kobo_web_document::parse_style_tree(html.as_bytes(),&[],&Limits::DEFAULT);assert!(t.unsupported);
 }
 #[test]
