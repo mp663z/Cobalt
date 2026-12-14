@@ -3,6 +3,17 @@
 HEAD `0d2ee63`, tree clean, library package 1519 passed / 11 failed (`cargo test --locked -p kobo-web-document --no-fail-fast`).
 Gate: per-property agreement with Chrome at 489px, measured, never asserted. Numbers are test counts unless the line says render.
 
+## Panel cost and legibility (2026-12-15 04:30, pinned page at 489, whole 11,870px article)
+
+- Release build, one render, three runs: **0.33-0.35 s wall**, **58.7 MB peak RSS**. Dev build for
+  comparison: 9.65 s, 61.8 MB, which is the profile gap, not the page.
+- Greyscale: 237 distinct levels; overall dark 0.5%, mid 3.1%, light 96.5%. The header band (top 60
+  rows) is **0.0% dark** and 2.9% mid: every glyph there is antialiased mid-grey, nothing is solid
+  black. On a 1-bit panel that text either dithers or washes out, so a threshold/dither decision for
+  the glyph raster is a real product question, not a cosmetic one.
+- These are x86 numbers. The device is armv7 at roughly a tenth of this box per core, so expect the
+  same page in the low seconds there; measure it on the cross build before quoting it.
+
 ## Next, in the parent's order
 
 1. ~~**Unmodelled-element-default reason, tagged by element.**~~ DONE at this commit: reason
