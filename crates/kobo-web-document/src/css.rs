@@ -499,6 +499,84 @@ fn display(input: &str) -> Option<(Visibility, bool)> {
     }
     value
 }
+/// Attribute names a stylesheet actually references, as the engine's own selector parser sees them.
+/// A substring search would call `data-mw` referenced when `attr(data-mw)` merely appears in a value,
+/// and a wrong "inert" verdict is a silent render difference: the loss would be counted as harmless
+/// while a rule reads it.
+pub(crate) fn referenced_attribute_names(css: &str) -> std::collections::BTreeSet<String> {
+    let mut names = std::collections::BTreeSet::new();
+    // Selector-level references: every attribute selector the parser accepts. The text is folded
+    // first because attribute names and selectors are ASCII case-insensitive in an HTML document,
+    // and only names are read here.
+    let folded = css.to_ascii_lowercase();
+    // Preludes only: text at brace depth 0, from the last closing brace (or the start) to the next
+    // opening brace. Anything inside a block is a declaration, not a selector.
+    let bytes = folded.as_bytes();
+    let (mut depth, mut start) = (0_i32, 0_usize);
+    let mut preludes: Vec<&str> = Vec::new();
+    for (at, byte) in bytes.iter().enumerate() {
+        match byte {
+            b'{' => {
+                if depth == 0 {
+                    preludes.push(&folded[start..at]);
+                }
+                depth += 1;
+            }
+            b'}' => {
+                depth = (depth - 1).max(0);
+                if depth == 0 {
+                    start = at + 1;
+                }
+            }
+            _ => {}
+        }
+    }
+    for prelude in preludes {
+        // Functional pseudos (`:not()`, `:is()`, `:where()`) keep their argument selectors in a
+        // separate field, so the bracket form is read from the prelude text too. Still prelude-only:
+        // a name inside a declaration value or a string is not a read.
+        let mut at = 0;
+        while let Some(open) = prelude[at..].find('[') {
+            let start = at + open + 1;
+            let end = prelude[start..].find(']').map_or(prelude.len(), |e| start + e);
+            let name: String = prelude[start..end]
+                .chars()
+                .take_while(|c| *c != '=' && !c.is_ascii_whitespace())
+                .collect();
+            if !name.is_empty() {
+                names.insert(name.to_ascii_lowercase());
+            }
+            at = end;
+        }
+        for part in prelude.split(',') {
+            if let Some(selector) = selector_ext(part.trim()).or_else(|| selector(part.trim())) {
+                for (simple, _) in &selector.steps {
+                    for attr in &simple.attrs {
+                        names.insert(attr.name.to_ascii_lowercase());
+                    }
+                }
+            }
+        }
+    }
+    // Value-level references: `content: attr(<name>)` reads the attribute too.
+    let lower = css.to_ascii_lowercase();
+    let mut at = 0;
+    while let Some(found) = lower[at..].find("attr(") {
+        let start = at + found + 5;
+        let end = lower[start..].find(')').map_or(lower.len(), |e| start + e);
+        let name = lower[start..end]
+            .split(|c: char| c == ',' || c.is_ascii_whitespace())
+            .next()
+            .unwrap_or("")
+            .trim();
+        if !name.is_empty() {
+            names.insert(name.to_owned());
+        }
+        at = end;
+    }
+    names
+}
+
 pub(crate) fn selector(input: &str) -> Option<Selector> {
     if input.is_empty() || input.len() > 256 || input.contains(['[', ']', '+', '~', '*', '|']) {
         return None;

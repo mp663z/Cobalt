@@ -840,25 +840,40 @@ fn parse_style_tree_in(
         && merged_dropped == 0
         && inert_drops > 0
         && inert_drops == diagnostics.dropped_attributes
-        && inert_names.iter().all(|name| {
-            let needle = name.as_bytes();
-            let ident = |b: u8| b.is_ascii_alphanumeric() || b == b'-' || b == b'_' || b >= 0x80 || b == b'\\';
-            let hit = |hay: &[u8]| hay.windows(needle.len()).enumerate().any(|(i, w)| {
-                w.eq_ignore_ascii_case(needle)
-                    && (i == 0 || !ident(hay[i - 1]))
-                    && hay.get(i + needle.len()).map_or(true, |&b| !ident(b))
-            });
-            !sheets.iter().any(|sheet| sheet.contains(&b'\\') || hit(sheet))
-                && !nodes.iter().any(|node| match &node.data {
+        && {
+            // "Inert" is a claim about what the stylesheet actually reads, so it is decided by the
+            // engine's own selector parser rather than by a substring search: a rule that merely
+            // prints `attr(data-mw)` in a value, or a selector that names the attribute, makes the
+            // loss real. A wrong inert verdict is a silent render difference.
+            let mut referenced: std::collections::BTreeSet<String> =
+                std::collections::BTreeSet::new();
+            for sheet in sheets {
+                let text = String::from_utf8_lossy(sheet);
+                referenced.extend(css::referenced_attribute_names(&text));
+            }
+            for node in &nodes {
+                match &node.data {
                     dom::Data::Text(text) => {
-                        node.parent.is_some_and(|p| matches!(&nodes[p].data, dom::Data::Element { name, .. } if &*name.local == "style")) && (text.as_bytes().contains(&b'\\') || hit(text.as_bytes()))
+                        if node.parent.is_some_and(|p| {
+                            matches!(&nodes[p].data, dom::Data::Element { name, .. } if &*name.local == "style")
+                        }) {
+                            referenced.extend(css::referenced_attribute_names(text));
+                        }
                     }
-                    dom::Data::Element { attrs, .. } => attrs.iter().any(|(name,value)| {
-                        &**name=="style" && (value.as_bytes().contains(&b'\\') || hit(value.as_bytes()))
-                    }),
-                    _ => false,
-                })
-        });
+                    dom::Data::Element { attrs, .. } => {
+                        for (name, value) in attrs {
+                            if &**name == "style" {
+                                referenced.extend(css::referenced_attribute_names(value));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            inert_names
+                .iter()
+                .all(|name| !referenced.contains(&name.to_ascii_lowercase()))
+        };
     if inert_only {
         diagnostics.inert_data_attributes = diagnostics.dropped_attributes;
     }
@@ -1136,5 +1151,33 @@ mod pinned_family_generated {
             Some(true),
             "unbound originating text must not paint"
         );
+    }
+}
+
+#[cfg(test)]
+mod mention_tests {
+    use crate::css::referenced_attribute_names;
+
+    /// The mention test is what makes "inert" a claim the engine can support. A substring search
+    /// called `data-mw` referenced when `attr(data-mw)` merely appeared in a value; a wrong inert
+    /// verdict silently drops an attribute a rule reads.
+    #[test]
+    fn a_stylesheet_mentions_only_what_its_selectors_and_attr_calls_read() {
+        let names = referenced_attribute_names(
+            "span[data-mw]{color:red} p[DATA-X=a]{} .a:not([data-y]){} p{content:attr(data-z)}",
+        );
+        assert!(names.contains("data-mw"));
+        assert!(names.contains("data-x"), "attribute names fold to lower case");
+        assert!(names.contains("data-y"), "inside :not() is still a read");
+        assert!(names.contains("data-z"), "attr() in a value is a read");
+        assert!(!names.contains("data-w"));
+    }
+
+    /// A name that only appears inside a string or a comment is not a read, and the old substring
+    /// test would have called it one.
+    #[test]
+    fn a_name_in_a_string_is_not_a_mention() {
+        let names = referenced_attribute_names("p::before{content:\"data-mw\"}");
+        assert!(!names.contains("data-mw"), "{names:?}");
     }
 }
