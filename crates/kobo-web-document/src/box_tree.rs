@@ -77,8 +77,11 @@ fn reserved_dims(facts: &crate::style_tree::ImageFacts, style: &crate::computed_
     if let (Some(w), Some(h)) = (px(style.width), px(style.height)) {
         return Some((w, h));
     }
-    // A replaced element with neither intrinsic nor specified size uses the HTML default.
-    Some((300, 150))
+    // Neither an intrinsic size nor a specified one: nothing is knowable, so nothing is reserved.
+    // The HTML 300x150 default is the size of a *broken* replaced element, and reserving it here
+    // would be a guessed box on every unloaded image without dimensions. The image falls back to
+    // its alt text instead, which is what this engine can actually account for.
+    None
 }
 
 /// True when this image box reserves space without any bytes: no data URI and no host-fetched dims.
@@ -3278,10 +3281,12 @@ impl BoxTree {
                     // Replaced image with a data-URI source and resolvable
                     // dimensions. `display:none` still removes it.
                     _ if image_intrinsic(facts).is_some() => Some(BoxKind::Image),
-                    // An external image we never fetched still occupies space: reserve it from
-                    // the element's own dimensions rather than collapsing to alt text, which
-                    // would shrink every container above it.
-                    _ if image_is_reserved(facts) => Some(BoxKind::Image),
+                    // An external image we never fetched still occupies space, but only when its
+                    // size is knowable: attribute or specified dimensions. Without them nothing
+                    // is reserved and the alt text stands in, rather than a guessed 300x150 box.
+                    _ if image_is_reserved(facts) && reserved_dims(facts, &node.style).is_some() => {
+                        Some(BoxKind::Image)
+                    }
                     // No usable image and no knowable size: the alt text, exactly the old intake
                     // rewrite's fallback.
                     _ => match &facts.alt {
@@ -3925,11 +3930,16 @@ mod tests {
         assert_eq!(img.style.width, Length::Px(140), "8.75em at 16px");
         assert_eq!(img.style.padding_top, 22, "1.375em at 16px");
 
-        // Neither: the replaced-element default, never an invented size.
-        let none = boxes("<div><img src=\"https://example.invalid/c.png\"></div>");
-        let img = none.boxes.iter().find(|b| b.kind == BoxKind::Image).expect("image box");
-        assert_eq!(img.style.width, Length::Px(300));
-        assert_eq!(img.style.padding_top, 150);
+        // Neither: nothing is knowable, so nothing is reserved. The 300x150 HTML default is the
+        // size of a broken replaced element, and taking it here would put a guessed box on every
+        // unloaded image without dimensions. The element keeps its alt-text fallback instead.
+        let none = boxes("<div><img src=\"https://example.invalid/c.png\" alt=\"c\"></div>");
+        assert!(none.boxes.iter().all(|b| b.kind != BoxKind::Image), "no box from a guessed size");
+        assert_eq!(none.reserved_images, 0);
+        assert!(none
+            .boxes
+            .iter()
+            .any(|b| b.kind == BoxKind::Text && b.text.as_deref() == Some("c")));
     }
 
     #[test]

@@ -1340,6 +1340,13 @@ impl StyleTree {
                                     // The property itself is not modelled: that stays a refusal.
                                     var_refused = true;
                                 }
+                                // Counted, not refused: this is the one place the page-level flag
+                                // is deliberately NOT set for a failed substitution, so the count
+                                // is what a test pins and what a regression shows up in.
+                                tree.diagnostics.unresolved_var_invalidated_declarations = tree
+                                    .diagnostics
+                                    .unresolved_var_invalidated_declarations
+                                    .saturating_add(1);
                                 for (property, value, important) in typed {
                                     declarations.push(Declaration {
                                         property,

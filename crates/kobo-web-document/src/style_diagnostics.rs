@@ -84,6 +84,11 @@ pub struct StyleDiagnostics {
     /// A RESOURCE bound was reached, not a correctness one. The page stays measurable: this is a
     /// signal for diagnostics and device budgeting, and it must never be read as "unsupported".
     pub resource_limited: bool,
+    /// Declarations whose `var()` could not be resolved and were therefore made invalid at
+    /// computed-value time (CSS Custom Properties Level 1). NOT a page refusal: the property
+    /// behaves as `unset` and the page still renders. Counted explicitly so the path is visible in
+    /// the evidence instead of arriving as a page that quietly became supported.
+    pub unresolved_var_invalidated_declarations: usize,
 }
 impl StyleDiagnostics {
     #[must_use]
@@ -112,6 +117,9 @@ impl StyleDiagnostics {
         self.dropped_text = earlier.dropped_text;
         self.retained_inline_sheet_href_bytes = earlier.retained_inline_sheet_href_bytes;
         self.retained_resource_attr_bytes = earlier.retained_resource_attr_bytes;
+        self.unresolved_var_invalidated_declarations = self
+            .unresolved_var_invalidated_declarations
+            .saturating_add(earlier.unresolved_var_invalidated_declarations);
     }
 }
 

@@ -30,6 +30,23 @@ fn same(calc: &str, lit: &str) {
 fn refused(b: &str) {
     assert!(run(&page(b)).is_none(), "admitted: {b}");
 }
+
+/// Moved out of the refusal list with its reason. `var(--a)` with no definition and no fallback is
+/// a substitution failure, invalid at computed-value time (CSS Custom Properties Level 1), so the
+/// width declaration behaves as `unset` and the page renders. Counted, not refused.
+#[test]
+fn unresolvable_var_in_a_calc_invalidates_the_declaration_and_is_counted() {
+    let html = page("<div class=c style='height:20px;width:calc(var(--a) + 1px)'></div>");
+    let tree = parse_style_tree_with_inline_sheets_and_selectors(
+        html.as_bytes(),
+        &[],
+        &Limits::DEFAULT,
+        None,
+        SupplyBudget::CANONICAL,
+    );
+    assert!(!tree.unsupported, "an unresolved var must not refuse the page");
+    assert_eq!(tree.diagnostics.unresolved_var_invalidated_declarations, 1);
+}
 #[test]
 fn folded_calc_equals_literal_px() {
     same("<div class=c style='height:20px;width:calc(50px + 10px)'></div><div class=d style='height:calc(5px + 5px)'></div>", "<div class=c style='height:20px;width:60px'></div><div class=d style='height:10px'></div>");
@@ -49,7 +66,7 @@ fn anything_else_keeps_refusing() {
         "width:calc(10px + 5em)", "width:calc(10px + 5)", "width:calc(10px + 0)", "width:calc(10px)", "width:calc( 10px + 5px)", "width:calc(10px  + 5px)", "width:calc(10px + (5px))",
         "width:calc(calc(1px + 1px) + 1px)", "width:calc(1.5px + 1px)", "width:calc(-1px + 5px)", "width:calc(10px + 5px) calc(1px + 1px)", "margin:calc(1px + 1px)",
         "padding:calc(1px + 1px)", "width:calc(1px + 1px) 3px", "width:calc(9999999px + 1px)", "border-top-width:calc(1px + 1px)", "left:calc(1px + 1px)",
-        "width:calc(var(--a) + 1px)", "margin-left:calc(10px - 20px)", "margin-top:calc(1px - 2px)", "width:calc(10px + 5px +)", "width:calc(10px + 5px + )", "width:calc(10px + 5px -)", "width:calc(999999px + 999999px)", "width:calc(1000000px + 1px)", "width:calc(0000001px + 1px)", "width:calc(1000000px + 0px)", "height:calc(10px - 20px)", "padding-left:calc(2px - 3px)",
+        "margin-left:calc(10px - 20px)", "margin-top:calc(1px - 2px)", "width:calc(10px + 5px +)", "width:calc(10px + 5px + )", "width:calc(10px + 5px -)", "width:calc(999999px + 999999px)", "width:calc(1000000px + 1px)", "width:calc(0000001px + 1px)", "width:calc(1000000px + 0px)", "height:calc(10px - 20px)", "padding-left:calc(2px - 3px)",
     ] {
         refused(&format!("<div class=c style='height:20px;{v}'></div>"));
     }
